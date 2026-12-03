@@ -5,6 +5,60 @@ import type { Role, UserProfile } from '../types';
 
 const ROLES: Role[] = ['pending', 'customer', 'sales', 'counter', 'admin'];
 
+type EditableKey = 'partyName' | 'name' | 'mobile' | 'location';
+type SortKey = EditableKey | 'email' | 'role';
+type SortDir = 'asc' | 'desc';
+
+// An inline-editable table cell. Kept as a separate, top-level component
+// (not nested inside AdminUsers) so React doesn't remount it — and lose
+// whatever's being typed — on every parent re-render. Only syncs its draft
+// from the live Firestore value while the field isn't focused, so an
+// onSnapshot update from someone else's edit never clobbers what the admin
+// is actively typing.
+function EditableCell({
+  uid,
+  field,
+  value,
+  placeholder,
+  disabled,
+  onSave,
+}: {
+  uid: string;
+  field: EditableKey;
+  value: string;
+  placeholder: string;
+  disabled: boolean;
+  onSave: (uid: string, field: EditableKey, value: string) => void;
+}) {
+  const [draft, setDraft] = useState(value);
+  const [focused, setFocused] = useState(false);
+
+  useEffect(() => {
+    if (!focused) setDraft(value);
+  }, [value, focused]);
+
+  function commit() {
+    setFocused(false);
+    const trimmed = draft.trim();
+    if (trimmed !== (value || '')) onSave(uid, field, trimmed);
+  }
+
+  return (
+    <input
+      className="cell-input"
+      value={draft}
+      placeholder={placeholder}
+      disabled={disabled}
+      onFocus={() => setFocused(true)}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+      }}
+    />
+  );
+}
+
 export default function AdminUsers() {
   const [users, setUsers] = useState<UserProfile[]>([]);
   const [loading, setLoading] = useState(true);
@@ -12,16 +66,14 @@ export default function AdminUsers() {
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState<'all' | Role>('all');
+  const [sortKey, setSortKey] = useState<SortKey>('email');
+  const [sortDir, setSortDir] = useState<SortDir>('asc');
 
   useEffect(() => {
     const unsub = onSnapshot(
       collection(db, 'users'),
       (snap) => {
-        setUsers(
-          snap.docs
-            .map((d) => d.data() as UserProfile)
-            .sort((a, b) => a.email.localeCompare(b.email))
-        );
+        setUsers(snap.docs.map((d) => d.data() as UserProfile));
         setLoading(false);
       },
       () => setLoading(false)
@@ -29,18 +81,51 @@ export default function AdminUsers() {
     return () => unsub();
   }, []);
 
+  function toggleSort(key: SortKey) {
+    if (key === sortKey) {
+      setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
+    } else {
+      setSortKey(key);
+      setSortDir('asc');
+    }
+  }
+
+  function sortIndicator(key: SortKey) {
+    if (key !== sortKey) return '';
+    return sortDir === 'asc' ? ' ▲' : ' ▼';
+  }
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return users.filter((u) => {
+    const rows = users.filter((u) => {
       if (roleFilter !== 'all' && u.role !== roleFilter) return false;
       if (!q) return true;
-      return [u.email, u.name, u.mobile, u.location]
+      return [u.partyName, u.name, u.email, u.mobile, u.location]
         .filter(Boolean)
         .join(' ')
         .toLowerCase()
         .includes(q);
     });
-  }, [users, search, roleFilter]);
+    const dir = sortDir === 'asc' ? 1 : -1;
+    return [...rows].sort((a, b) => {
+      const av = (a[sortKey] || '').toString().toLowerCase();
+      const bv = (b[sortKey] || '').toString().toLowerCase();
+      if (av === bv) return a.email.localeCompare(b.email);
+      return av.localeCompare(bv) * dir;
+    });
+  }, [users, search, roleFilter, sortKey, sortDir]);
+
+  async function saveField(uid: string, field: EditableKey, value: string) {
+    setError('');
+    setSavingUid(uid);
+    try {
+      await updateDoc(doc(db, 'users', uid), { [field]: value });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not save that change.');
+    } finally {
+      setSavingUid(null);
+    }
+  }
 
   async function changeRole(uid: string, role: Role) {
     setError('');
@@ -63,7 +148,7 @@ export default function AdminUsers() {
       <div className="dashboard-toolbar">
         <input
           type="text"
-          placeholder="Search by name, email, mobile…"
+          placeholder="Search by party name, name, email, mobile, location…"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           className="log-search"
@@ -77,21 +162,74 @@ export default function AdminUsers() {
           ))}
         </select>
       </div>
+      <div className="table-scroll">
       <table className="stock-table">
         <thead>
           <tr>
-            <th>Email</th>
-            <th>Name</th>
-            <th>Mobile</th>
-            <th>Role</th>
+            <th className="sortable" onClick={() => toggleSort('partyName')}>
+              Party Name{sortIndicator('partyName')}
+            </th>
+            <th className="sortable" onClick={() => toggleSort('name')}>
+              Name{sortIndicator('name')}
+            </th>
+            <th className="sortable" onClick={() => toggleSort('mobile')}>
+              Mobile{sortIndicator('mobile')}
+            </th>
+            <th className="sortable" onClick={() => toggleSort('email')}>
+              Email{sortIndicator('email')}
+            </th>
+            <th className="sortable" onClick={() => toggleSort('location')}>
+              Location{sortIndicator('location')}
+            </th>
+            <th className="sortable" onClick={() => toggleSort('role')}>
+              Role{sortIndicator('role')}
+            </th>
           </tr>
         </thead>
         <tbody>
           {filtered.map((u) => (
             <tr key={u.uid}>
+              <td>
+                <EditableCell
+                  uid={u.uid}
+                  field="partyName"
+                  value={u.partyName || ''}
+                  placeholder="Internal note"
+                  disabled={savingUid === u.uid}
+                  onSave={saveField}
+                />
+              </td>
+              <td>
+                <EditableCell
+                  uid={u.uid}
+                  field="name"
+                  value={u.name || ''}
+                  placeholder="—"
+                  disabled={savingUid === u.uid}
+                  onSave={saveField}
+                />
+              </td>
+              <td>
+                <EditableCell
+                  uid={u.uid}
+                  field="mobile"
+                  value={u.mobile || ''}
+                  placeholder="—"
+                  disabled={savingUid === u.uid}
+                  onSave={saveField}
+                />
+              </td>
               <td>{u.email}</td>
-              <td>{u.name || '—'}</td>
-              <td>{u.mobile || '—'}</td>
+              <td>
+                <EditableCell
+                  uid={u.uid}
+                  field="location"
+                  value={u.location || ''}
+                  placeholder="—"
+                  disabled={savingUid === u.uid}
+                  onSave={saveField}
+                />
+              </td>
               <td>
                 <select
                   value={u.role}
@@ -109,11 +247,12 @@ export default function AdminUsers() {
           ))}
           {filtered.length === 0 && (
             <tr>
-              <td colSpan={4}>No matching users.</td>
+              <td colSpan={6}>No matching users.</td>
             </tr>
           )}
         </tbody>
       </table>
+      </div>
     </div>
   );
 }

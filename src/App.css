@@ -591,6 +591,72 @@ h1 {
   font-size: 13px;
 }
 
+/* Wraps a .stock-table that needs a frozen header while scrolling through
+   a long list (the Users page). Scrolls both axes itself so its header can
+   stay pinned with position: sticky — the table underneath reverts its own
+   overflow/white-space so the two don't fight over which one scrolls. */
+.table-scroll {
+  max-height: 65vh;
+  overflow: auto;
+  border-radius: 12px;
+  box-shadow: var(--shadow-sm);
+}
+
+.table-scroll .stock-table {
+  box-shadow: none;
+  border-radius: 0;
+  white-space: nowrap;
+  /* The base .stock-table rule sets overflow: hidden (to clip its own
+     rounded corners). That alone is enough to make this table itself a
+     sticky-positioning container, so a sticky <th> inside it sticks to the
+     table's own non-scrolling box instead of to .table-scroll's scrolled
+     viewport — which looks exactly like sticky doing nothing. Undo it here;
+     .table-scroll now owns the rounded-corner clipping instead. */
+  overflow: visible;
+}
+
+.table-scroll thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+
+.stock-table th.sortable {
+  cursor: pointer;
+  user-select: none;
+}
+
+.stock-table th.sortable:hover {
+  color: var(--kk-primary-dark);
+}
+
+.cell-input {
+  width: 100%;
+  min-width: 90px;
+  padding: 6px 8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  font-family: inherit;
+  font-size: 14px;
+  background: transparent;
+  color: var(--kk-text);
+}
+
+.cell-input:hover:not(:disabled) {
+  border-color: var(--kk-border);
+}
+
+.cell-input:focus {
+  outline: none;
+  border-color: var(--kk-primary);
+  background: var(--kk-card);
+  box-shadow: 0 0 0 2px var(--kk-primary-light);
+}
+
+.cell-input:disabled {
+  opacity: 0.6;
+}
+
 .stock-table button {
   background: var(--kk-primary-light);
   color: var(--kk-primary-dark);
@@ -760,12 +826,17 @@ h1 {
   }
 
   /* Let wide tables scroll horizontally inside their own box instead of
-     the whole page scrolling sideways. */
-  .stock-table {
+     the whole page scrolling sideways. Skipped for a table already inside
+     .table-scroll — that wrapper handles scrolling (both axes) itself. */
+  .stock-table:not(.table-scroll .stock-table) {
     display: block;
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
     white-space: nowrap;
+  }
+
+  .table-scroll {
+    max-height: 60vh;
   }
 
   .modal-card {
