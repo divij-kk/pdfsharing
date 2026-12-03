@@ -65,7 +65,6 @@ export default function AccessControl() {
   return (
     <div className="page dashboard-page access-page">
       <h1>Access Control</h1>
-      <p className="page-sub">Which user type can open which part of the app — change it here instead of in code.</p>
       <div className="card">
         <div className="matrix-wrap">
           <table className="matrix">

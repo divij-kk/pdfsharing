@@ -4,7 +4,6 @@ import { AccessControlProvider } from './context/AccessControlContext';
 import ProtectedRoute from './components/ProtectedRoute';
 import Nav from './components/Nav';
 import Catalog from './pages/Catalog';
-import Dashboard from './pages/Dashboard';
 import AdminUsers from './pages/AdminUsers';
 import ViewLogs from './pages/ViewLogs';
 import Analytics from './pages/Analytics';
@@ -21,14 +20,6 @@ export default function App() {
             {/* Catalog handles its own Google sign-in + profile completion,
                 so it isn't wrapped in ProtectedRoute. */}
             <Route path="/" element={<Catalog />} />
-            <Route
-              path="/dashboard"
-              element={
-                <ProtectedRoute facet="dashboard">
-                  <Dashboard />
-                </ProtectedRoute>
-              }
-            />
             <Route
               path="/admin/users"
               element={

@@ -50,7 +50,7 @@ export interface PdfViewLog {
 // single Firestore doc (config/accessControl) so an admin can change it
 // without a code deploy. Facet keys match the routes they gate.
 // ---------------------------------------------------------------------
-export type Facet = 'catalog' | 'dashboard' | 'users' | 'viewLogs' | 'analytics' | 'accessControl';
+export type Facet = 'catalog' | 'users' | 'viewLogs' | 'analytics' | 'accessControl';
 
 export type AccessMatrix = Record<Facet, Partial<Record<Role, boolean>>>;
 
@@ -66,7 +66,6 @@ export interface FacetInfo {
 
 export const FACETS: FacetInfo[] = [
   { key: 'catalog', name: 'Catalog', desc: 'Browse umbrellas, open PDFs' },
-  { key: 'dashboard', name: 'Dashboard', desc: 'Sales & counter stock tools' },
   { key: 'users', name: 'Users', desc: 'Edit accounts & roles', lockedFor: ['superadmin'] },
   { key: 'viewLogs', name: 'View Logs', desc: 'Who viewed what, and when' },
   { key: 'analytics', name: 'Analytics', desc: 'Trends, hot items, hot leads' },
@@ -79,7 +78,6 @@ export const ALL_ROLES: Role[] = ['pending', 'customer', 'sales', 'counter', 'ad
 // fresh project), and as the values a fresh "Save changes" would write.
 export const DEFAULT_ACCESS_MATRIX: AccessMatrix = {
   catalog: { pending: false, customer: true, sales: true, counter: true, admin: true, superadmin: true },
-  dashboard: { pending: false, customer: false, sales: true, counter: true, admin: true, superadmin: true },
   users: { pending: false, customer: false, sales: false, counter: false, admin: true, superadmin: true },
   viewLogs: { pending: false, customer: false, sales: true, counter: true, admin: true, superadmin: true },
   analytics: { pending: false, customer: false, sales: false, counter: false, admin: true, superadmin: true },

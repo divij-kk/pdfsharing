@@ -290,7 +290,7 @@ export default function Analytics() {
         <div>
           <h1>Analytics</h1>
           <p className="page-sub">
-            <b>{rangeLabel}</b> · excludes your own staff (Party Name "KK") test views
+            <b>{rangeLabel}</b>
           </p>
         </div>
         <div>

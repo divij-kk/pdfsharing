@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { collection, doc, onSnapshot, updateDoc } from 'firebase/firestore';
 import { db } from '../firebase';
+import { useAuth } from '../context/AuthContext';
 import { ALL_ROLES, type Role, type UserProfile } from '../types';
 
 const ROLES: Role[] = ALL_ROLES;
@@ -81,6 +82,11 @@ function EditableCell({
 }
 
 export default function AdminUsers() {
+  const { profile: myProfile } = useAuth();
+  // Only a super admin may change roles — a plain admin can still see this
+  // page and edit everyone's other fields, but the role cell is read-only
+  // for them (matches the firestore.rules restriction on the role field).
+  const canChangeRoles = myProfile?.role === 'superadmin';
   const [users, setUsers] = useState<UserProfile[]>([]);
   const [loading, setLoading] = useState(true);
   const [savingUid, setSavingUid] = useState<string | null>(null);
@@ -275,18 +281,22 @@ export default function AdminUsers() {
                 />
               </td>
               <td>
-                <select
-                  className="role-select"
-                  value={u.role}
-                  disabled={savingUid === u.uid}
-                  onChange={(e) => changeRole(u.uid, e.target.value as Role)}
-                >
-                  {ROLES.map((r) => (
-                    <option key={r} value={r}>
-                      {r}
-                    </option>
-                  ))}
-                </select>
+                {canChangeRoles ? (
+                  <select
+                    className="role-select"
+                    value={u.role}
+                    disabled={savingUid === u.uid}
+                    onChange={(e) => changeRole(u.uid, e.target.value as Role)}
+                  >
+                    {ROLES.map((r) => (
+                      <option key={r} value={r}>
+                        {r}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <span className="role-readonly">{u.role}</span>
+                )}
               </td>
             </tr>
           ))}

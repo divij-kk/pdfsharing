@@ -4,10 +4,36 @@ import { db } from '../firebase';
 import type { PdfViewLog } from '../types';
 
 // Shows the most recent rows rather than the whole (ever-growing) log —
-// search narrows within these; see Analytics.tsx for the same tradeoff.
-// Comfortably covers today's ~1,185 logged views with room to grow; raise
-// this again once the log is consistently brushing up against it.
+// the column filters below narrow within these; see Analytics.tsx for the
+// same tradeoff. Comfortably covers today's ~1,185 logged views with room
+// to grow; raise this again once the log is consistently brushing up
+// against it.
 const LOG_LIMIT = 5000;
+
+type ColKey = 'viewedAt' | 'partyName' | 'name' | 'mobile' | 'email' | 'location' | 'productName' | 'productType';
+type SortDir = 'asc' | 'desc';
+
+const COLUMNS: { key: ColKey; label: string }[] = [
+  { key: 'viewedAt', label: 'Viewed At' },
+  { key: 'partyName', label: 'Party Name' },
+  { key: 'name', label: 'Name' },
+  { key: 'mobile', label: 'Mobile' },
+  { key: 'email', label: 'Email' },
+  { key: 'location', label: 'Location' },
+  { key: 'productName', label: 'Product' },
+  { key: 'productType', label: 'Type' },
+];
+
+const EMPTY_FILTERS: Record<ColKey, string> = {
+  viewedAt: '',
+  partyName: '',
+  name: '',
+  mobile: '',
+  email: '',
+  location: '',
+  productName: '',
+  productType: '',
+};
 
 function viewedAtMillis(ts: unknown): number {
   if (!ts) return 0;
@@ -33,7 +59,9 @@ function formatViewedAt(ts: unknown): string {
 export default function ViewLogs() {
   const [rows, setRows] = useState<PdfViewLog[]>([]);
   const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState('');
+  const [filters, setFilters] = useState<Record<ColKey, string>>(EMPTY_FILTERS);
+  const [sortKey, setSortKey] = useState<ColKey>('viewedAt');
+  const [sortDir, setSortDir] = useState<SortDir>('desc');
 
   useEffect(() => {
     const q = query(collection(db, 'pdfViews'), orderBy('viewedAt', 'desc'), limit(LOG_LIMIT));
@@ -48,41 +76,62 @@ export default function ViewLogs() {
     return () => unsub();
   }, []);
 
+  function toggleSort(key: ColKey) {
+    if (key === sortKey) {
+      setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
+    } else {
+      setSortKey(key);
+      setSortDir(key === 'viewedAt' ? 'desc' : 'asc');
+    }
+  }
+
+  function sortIndicator(key: ColKey) {
+    if (key !== sortKey) return '';
+    return sortDir === 'asc' ? ' ▲' : ' ▼';
+  }
+
+  function setFilter(key: ColKey, value: string) {
+    setFilters((f) => ({ ...f, [key]: value }));
+  }
+
+  // A row's display text for a column — what the filter box searches
+  // against. "Viewed At" filters on the formatted string the user actually
+  // sees, not the raw timestamp.
+  function cellText(r: PdfViewLog, key: ColKey): string {
+    if (key === 'viewedAt') return formatViewedAt(r.viewedAt);
+    return (r[key] || '').toString();
+  }
+
   const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    if (!q) return rows;
-    return rows.filter((r) =>
-      [r.partyName, r.name, r.email, r.mobile, r.location, r.productName, r.productType]
-        .filter(Boolean)
-        .join(' ')
-        .toLowerCase()
-        .includes(q)
+    const rowsFiltered = rows.filter((r) =>
+      COLUMNS.every((c) => {
+        const f = filters[c.key].trim().toLowerCase();
+        if (!f) return true;
+        return cellText(r, c.key).toLowerCase().includes(f);
+      })
     );
-  }, [rows, search]);
+    const dir = sortDir === 'asc' ? 1 : -1;
+    return [...rowsFiltered].sort((a, b) => {
+      if (sortKey === 'viewedAt') {
+        return (viewedAtMillis(a.viewedAt) - viewedAtMillis(b.viewedAt)) * dir;
+      }
+      const av = (a[sortKey] || '').toString().toLowerCase();
+      const bv = (b[sortKey] || '').toString().toLowerCase();
+      if (av === bv) return 0;
+      return av.localeCompare(bv) * dir;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rows, filters, sortKey, sortDir]);
 
   if (loading) return <div className="page-loading">Loading…</div>;
 
   return (
     <div className="page dashboard-page logs-page">
       <h1>View Logs</h1>
-      <p className="page-sub">
-        Every PDF opened in the catalog, read straight from Firestore — no more Google Sheet sync. Showing the most
-        recent {LOG_LIMIT.toLocaleString('en-IN')} views (staff's own test views stay visible here too — see
-        Analytics for the customer-only numbers).
-      </p>
-      <div className="dashboard-toolbar">
-        <input
-          type="text"
-          placeholder="Search"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          className="log-search"
-        />
-      </div>
       <div className="table-scroll">
         <table className="stock-table">
           <colgroup>
-            <col style={{ width: '135px' }} />
+            <col style={{ width: '150px' }} />
             <col style={{ width: '170px' }} />
             <col style={{ width: '180px' }} />
             <col style={{ width: '140px' }} />
@@ -93,14 +142,22 @@ export default function ViewLogs() {
           </colgroup>
           <thead>
             <tr>
-              <th>Viewed At</th>
-              <th>Party Name</th>
-              <th>Name</th>
-              <th>Mobile</th>
-              <th>Email</th>
-              <th>Location</th>
-              <th>Product</th>
-              <th>Type</th>
+              {COLUMNS.map((c) => (
+                <th key={c.key} className="sortable col-head-filter">
+                  <div className="th-sort-label" onClick={() => toggleSort(c.key)}>
+                    {c.label}
+                    {sortIndicator(c.key)}
+                  </div>
+                  <input
+                    type="text"
+                    className="col-filter-input"
+                    placeholder="Filter"
+                    value={filters[c.key]}
+                    onClick={(e) => e.stopPropagation()}
+                    onChange={(e) => setFilter(c.key, e.target.value)}
+                  />
+                </th>
+              ))}
             </tr>
           </thead>
           <tbody>

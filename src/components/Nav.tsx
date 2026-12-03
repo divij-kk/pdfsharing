@@ -29,11 +29,6 @@ export default function Nav() {
         <NavLink to="/" end className={navLinkClass}>
           Catalog
         </NavLink>
-        {canAccess('dashboard', role) && (
-          <NavLink to="/dashboard" className={navLinkClass}>
-            Dashboard
-          </NavLink>
-        )}
         {canAccess('viewLogs', role) && (
           <NavLink to="/view-logs" className={navLinkClass}>
             View Logs
