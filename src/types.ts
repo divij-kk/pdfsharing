@@ -9,6 +9,10 @@ export interface UserProfile {
   name?: string;
   mobile?: string;
   location?: string;
+  // Admin's own internal note on this account (e.g. which party/business it
+  // maps to for their records). Only ever read or shown on the admin Users
+  // page — never surfaced anywhere a non-admin user can see it.
+  partyName?: string;
 }
 
 export interface Product {
