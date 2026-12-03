@@ -591,6 +591,13 @@ h1 {
   font-size: 13px;
 }
 
+/* The Users table has 7 columns and genuinely needs more room than the
+   shared .page width (1040px) gives every other page — widen just this
+   page instead of the shared default. */
+.users-page {
+  max-width: 1500px;
+}
+
 /* Wraps a .stock-table that needs a frozen header while scrolling through
    a long list (the Users page). Scrolls both axes itself so its header can
    stay pinned with position: sticky — the table underneath reverts its own
@@ -612,13 +619,16 @@ h1 {
      viewport — which looks exactly like sticky doing nothing. Undo it here;
      .table-scroll now owns the rounded-corner clipping instead. */
   overflow: visible;
-  /* Fixed layout + explicit <colgroup> px widths (set per table) so each
-     column gets real, generous room instead of being squeezed by its
-     input's min-width. Deliberately no width: 100% here — the table takes
-     exactly the width its columns add up to, so on a narrow viewport
-     .table-scroll's own horizontal scroll (it already scrolls both axes)
-     is the fallback rather than every column getting squeezed back down. */
+  /* Fixed layout + explicit <colgroup> px widths (set per table) as the
+     ratio AND the floor: width: 100% lets the table (and each column,
+     proportionally) stretch to fill a roomy container instead of leaving
+     space unused, while min-width — the same number the <colgroup> widths
+     add up to — stops it ever shrinking back below the size each column
+     needs to avoid clipping. Below that width, .table-scroll's own
+     horizontal scroll (it already scrolls both axes) is the fallback. */
   table-layout: fixed;
+  width: 100%;
+  min-width: 1260px;
 }
 
 .table-scroll .stock-table th,

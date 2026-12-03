@@ -9,9 +9,25 @@ type EditableKey = 'partyName' | 'name' | 'mobile' | 'location';
 type SortKey = EditableKey | 'email' | 'role' | 'createdAt';
 type SortDir = 'asc' | 'desc';
 
-function formatDate(ts: number | undefined): string {
-  if (!ts) return '—';
-  return new Date(ts).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+// createdAt is written via Firestore's serverTimestamp() (see
+// CustomerIntakeForm), which resolves to a Firestore Timestamp object once
+// read back from a snapshot — not a plain number — even though the type
+// declares it loosely. `new Date(timestamp)` on that object silently
+// produces an Invalid Date, so convert through its own toMillis()/toDate()
+// first; a plain number (or anything else already in the wild) still works.
+function createdAtMillis(ts: unknown): number {
+  if (!ts) return 0;
+  if (typeof ts === 'number') return ts;
+  const obj = ts as { toMillis?: () => number; toDate?: () => Date };
+  if (typeof obj.toMillis === 'function') return obj.toMillis();
+  if (typeof obj.toDate === 'function') return obj.toDate().getTime();
+  return 0;
+}
+
+function formatDate(ts: unknown): string {
+  const ms = createdAtMillis(ts);
+  if (!ms) return '—';
+  return new Date(ms).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
 }
 
 // An inline-editable table cell. Kept as a separate, top-level component
@@ -114,8 +130,8 @@ export default function AdminUsers() {
     const dir = sortDir === 'asc' ? 1 : -1;
     return [...rows].sort((a, b) => {
       if (sortKey === 'createdAt') {
-        const an = a.createdAt || 0;
-        const bn = b.createdAt || 0;
+        const an = createdAtMillis(a.createdAt);
+        const bn = createdAtMillis(b.createdAt);
         if (an === bn) return a.email.localeCompare(b.email);
         return (an - bn) * dir;
       }
@@ -153,7 +169,7 @@ export default function AdminUsers() {
   if (loading) return <div className="page-loading">Loading…</div>;
 
   return (
-    <div className="page dashboard-page">
+    <div className="page dashboard-page users-page">
       <h1>Users</h1>
       {error && <p className="auth-error">{error}</p>}
       <div className="dashboard-toolbar">
