@@ -238,7 +238,7 @@ export default function AdminUsers() {
                   uid={u.uid}
                   field="partyName"
                   value={u.partyName || ''}
-                  placeholder="Internal note"
+                  placeholder="—"
                   disabled={savingUid === u.uid}
                   onSave={saveField}
                 />
