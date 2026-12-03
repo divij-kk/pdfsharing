@@ -2,6 +2,7 @@ import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { signOut } from 'firebase/auth';
 import { auth } from '../firebase';
 import { useAuth } from '../context/AuthContext';
+import { useAccessControl } from '../context/AccessControlContext';
 
 function navLinkClass({ isActive }: { isActive: boolean }) {
   return isActive ? 'active' : undefined;
@@ -9,12 +10,15 @@ function navLinkClass({ isActive }: { isActive: boolean }) {
 
 export default function Nav() {
   const { firebaseUser, profile } = useAuth();
+  const { canAccess } = useAccessControl();
   const navigate = useNavigate();
 
   async function handleLogout() {
     await signOut(auth);
     navigate('/');
   }
+
+  const role = profile?.role;
 
   return (
     <header className="nav">
@@ -25,9 +29,29 @@ export default function Nav() {
         <NavLink to="/" end className={navLinkClass}>
           Catalog
         </NavLink>
-        {profile?.role === 'admin' && (
+        {canAccess('dashboard', role) && (
+          <NavLink to="/dashboard" className={navLinkClass}>
+            Dashboard
+          </NavLink>
+        )}
+        {canAccess('viewLogs', role) && (
+          <NavLink to="/view-logs" className={navLinkClass}>
+            View Logs
+          </NavLink>
+        )}
+        {canAccess('analytics', role) && (
+          <NavLink to="/analytics" className={navLinkClass}>
+            Analytics
+          </NavLink>
+        )}
+        {canAccess('users', role) && (
           <NavLink to="/admin/users" className={navLinkClass}>
             Users
+          </NavLink>
+        )}
+        {canAccess('accessControl', role) && (
+          <NavLink to="/admin/access-control" className={navLinkClass}>
+            Access Control
           </NavLink>
         )}
       </nav>

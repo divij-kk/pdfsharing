@@ -1,4 +1,4 @@
-export type Role = 'pending' | 'customer' | 'sales' | 'counter' | 'admin';
+export type Role = 'pending' | 'customer' | 'sales' | 'counter' | 'admin' | 'superadmin';
 
 export interface UserProfile {
   uid: string;
@@ -34,8 +34,54 @@ export interface PdfViewLog {
   mobile: string;
   email: string;
   location: string;
+  // Snapshot of the viewer's Party Name at view time (see UserProfile),
+  // same denormalization as the other fields above. Used to tell a KK
+  // staff member's own test views apart from real customer traffic —
+  // Analytics excludes any row whose partyName is "KK".
+  partyName?: string;
   productSku: string;
   productName: string;
   productType: string;
   viewedAt: number | null; // epoch ms, null for an instant until the server timestamp lands
 }
+
+// ---------------------------------------------------------------------
+// Access control: which role can open which part of the app. Stored as a
+// single Firestore doc (config/accessControl) so an admin can change it
+// without a code deploy. Facet keys match the routes they gate.
+// ---------------------------------------------------------------------
+export type Facet = 'catalog' | 'dashboard' | 'users' | 'viewLogs' | 'analytics' | 'accessControl';
+
+export type AccessMatrix = Record<Facet, Partial<Record<Role, boolean>>>;
+
+export interface FacetInfo {
+  key: Facet;
+  name: string;
+  desc: string;
+  /** Roles whose toggle for this facet is always on and can't be edited —
+   * a safety rail so the matrix can never lock every admin-level account
+   * out of Users or Access Control itself. */
+  lockedFor?: Role[];
+}
+
+export const FACETS: FacetInfo[] = [
+  { key: 'catalog', name: 'Catalog', desc: 'Browse umbrellas, open PDFs' },
+  { key: 'dashboard', name: 'Dashboard', desc: 'Sales & counter stock tools' },
+  { key: 'users', name: 'Users', desc: 'Edit accounts & roles', lockedFor: ['superadmin'] },
+  { key: 'viewLogs', name: 'View Logs', desc: 'Who viewed what, and when' },
+  { key: 'analytics', name: 'Analytics', desc: 'Trends, hot items, hot leads' },
+  { key: 'accessControl', name: 'Access Control', desc: 'This page', lockedFor: ['superadmin'] },
+];
+
+export const ALL_ROLES: Role[] = ['pending', 'customer', 'sales', 'counter', 'admin', 'superadmin'];
+
+// Used until config/accessControl exists in Firestore yet (first load, or a
+// fresh project), and as the values a fresh "Save changes" would write.
+export const DEFAULT_ACCESS_MATRIX: AccessMatrix = {
+  catalog: { pending: false, customer: true, sales: true, counter: true, admin: true, superadmin: true },
+  dashboard: { pending: false, customer: false, sales: true, counter: true, admin: true, superadmin: true },
+  users: { pending: false, customer: false, sales: false, counter: false, admin: true, superadmin: true },
+  viewLogs: { pending: false, customer: false, sales: true, counter: true, admin: true, superadmin: true },
+  analytics: { pending: false, customer: false, sales: false, counter: false, admin: true, superadmin: true },
+  accessControl: { pending: false, customer: false, sales: false, counter: false, admin: true, superadmin: true },
+};

@@ -95,6 +95,7 @@ export default function Catalog() {
         mobile: profile.mobile ?? '',
         email: profile.email ?? '',
         location: profile.location ?? '',
+        partyName: profile.partyName ?? '',
         productSku: p.sku,
         productName: p.name,
         productType: p.type,

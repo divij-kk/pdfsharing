@@ -3,44 +3,42 @@ import { collection, limit, onSnapshot, orderBy, query } from 'firebase/firestor
 import { db } from '../firebase';
 import type { PdfViewLog } from '../types';
 
-const PAGE_SIZE = 300;
+// Shows the most recent rows rather than the whole (ever-growing) log —
+// search narrows within these; see Analytics.tsx for the same tradeoff.
+const LOG_LIMIT = 500;
 
-function formatWhen(ms: number | null) {
-  if (!ms) return 'just now';
-  return new Date(ms).toLocaleString('en-IN', {
+function viewedAtMillis(ts: unknown): number {
+  if (!ts) return 0;
+  if (typeof ts === 'number') return ts;
+  const obj = ts as { toMillis?: () => number; toDate?: () => Date };
+  if (typeof obj.toMillis === 'function') return obj.toMillis();
+  if (typeof obj.toDate === 'function') return obj.toDate().getTime();
+  return 0;
+}
+
+function formatViewedAt(ts: unknown): string {
+  const ms = viewedAtMillis(ts);
+  if (!ms) return '—';
+  return new Date(ms).toLocaleString('en-GB', {
     day: '2-digit',
     month: 'short',
     hour: 'numeric',
     minute: '2-digit',
+    hour12: true,
   });
 }
 
 export default function ViewLogs() {
-  const [logs, setLogs] = useState<PdfViewLog[]>([]);
+  const [rows, setRows] = useState<PdfViewLog[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
 
   useEffect(() => {
+    const q = query(collection(db, 'pdfViews'), orderBy('viewedAt', 'desc'), limit(LOG_LIMIT));
     const unsub = onSnapshot(
-      query(collection(db, 'pdfViews'), orderBy('viewedAt', 'desc'), limit(PAGE_SIZE)),
+      q,
       (snap) => {
-        setLogs(
-          snap.docs.map((d) => {
-            const data = d.data();
-            return {
-              id: d.id,
-              uid: data.uid ?? '',
-              name: data.name ?? '',
-              mobile: data.mobile ?? '',
-              email: data.email ?? '',
-              location: data.location ?? '',
-              productSku: data.productSku ?? '',
-              productName: data.productName ?? '',
-              productType: data.productType ?? '',
-              viewedAt: data.viewedAt?.toMillis?.() ?? null,
-            } as PdfViewLog;
-          })
-        );
+        setRows(snap.docs.map((d) => ({ id: d.id, ...d.data() }) as PdfViewLog));
         setLoading(false);
       },
       () => setLoading(false)
@@ -50,61 +48,80 @@ export default function ViewLogs() {
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return logs;
-    return logs.filter((l) =>
-      [l.name, l.mobile, l.email, l.location, l.productName, l.productType]
+    if (!q) return rows;
+    return rows.filter((r) =>
+      [r.partyName, r.name, r.email, r.mobile, r.location, r.productName, r.productType]
+        .filter(Boolean)
         .join(' ')
         .toLowerCase()
         .includes(q)
     );
-  }, [logs, search]);
+  }, [rows, search]);
 
   if (loading) return <div className="page-loading">Loading…</div>;
 
   return (
-    <div className="page dashboard-page">
+    <div className="page dashboard-page logs-page">
       <h1>View Logs</h1>
       <p className="page-sub">
-        Every PDF a customer has opened in the catalog, most recent first (last {PAGE_SIZE}).
+        Every PDF opened in the catalog, read straight from Firestore — no more Google Sheet sync. Showing the most
+        recent {LOG_LIMIT.toLocaleString('en-IN')} views (staff's own test views stay visible here too — see
+        Analytics for the customer-only numbers).
       </p>
       <div className="dashboard-toolbar">
         <input
           type="text"
-          placeholder="Search by name, mobile, product…"
+          placeholder="Search"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           className="log-search"
         />
       </div>
-      <table className="stock-table">
-        <thead>
-          <tr>
-            <th>When</th>
-            <th>Name</th>
-            <th>Mobile</th>
-            <th>Location</th>
-            <th>Product</th>
-            <th>Type</th>
-          </tr>
-        </thead>
-        <tbody>
-          {filtered.map((l) => (
-            <tr key={l.id}>
-              <td>{formatWhen(l.viewedAt)}</td>
-              <td>{l.name || '—'}</td>
-              <td>{l.mobile || '—'}</td>
-              <td>{l.location || '—'}</td>
-              <td>{l.productName}</td>
-              <td>{l.productType}</td>
-            </tr>
-          ))}
-          {filtered.length === 0 && (
+      <div className="table-scroll">
+        <table className="stock-table">
+          <colgroup>
+            <col style={{ width: '135px' }} />
+            <col style={{ width: '170px' }} />
+            <col style={{ width: '180px' }} />
+            <col style={{ width: '140px' }} />
+            <col style={{ width: '230px' }} />
+            <col style={{ width: '170px' }} />
+            <col style={{ width: '230px' }} />
+            <col style={{ width: '110px' }} />
+          </colgroup>
+          <thead>
             <tr>
-              <td colSpan={6}>No views yet.</td>
+              <th>Viewed At</th>
+              <th>Party Name</th>
+              <th>Name</th>
+              <th>Mobile</th>
+              <th>Email</th>
+              <th>Location</th>
+              <th>Product</th>
+              <th>Type</th>
             </tr>
-          )}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {filtered.map((r) => (
+              <tr key={r.id}>
+                <td>{formatViewedAt(r.viewedAt)}</td>
+                <td>{r.partyName || '—'}</td>
+                <td>{r.name || '—'}</td>
+                <td>{r.mobile || '—'}</td>
+                <td>{r.email}</td>
+                <td>{r.location || '—'}</td>
+                <td>{r.productName}</td>
+                <td>{r.productType}</td>
+              </tr>
+            ))}
+            {filtered.length === 0 && (
+              <tr>
+                <td colSpan={8}>No matching views.</td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }

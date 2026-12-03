@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { collection, doc, onSnapshot, updateDoc } from 'firebase/firestore';
 import { db } from '../firebase';
-import type { Role, UserProfile } from '../types';
+import { ALL_ROLES, type Role, type UserProfile } from '../types';
 
-const ROLES: Role[] = ['pending', 'customer', 'sales', 'counter', 'admin'];
+const ROLES: Role[] = ALL_ROLES;
 
 type EditableKey = 'partyName' | 'name' | 'mobile' | 'location';
 type SortKey = EditableKey | 'email' | 'role' | 'createdAt';

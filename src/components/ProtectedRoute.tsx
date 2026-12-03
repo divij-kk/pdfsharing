@@ -1,21 +1,25 @@
 import type { ReactNode } from 'react';
 import { Navigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import type { Role } from '../types';
+import { useAccessControl } from '../context/AccessControlContext';
+import type { Facet } from '../types';
 
 export default function ProtectedRoute({
   children,
-  allow,
+  facet,
 }: {
   children: ReactNode;
-  /** Roles allowed to view this route. Omit to allow any signed-in user. */
-  allow?: Role[];
+  /** Which part of the app this route is — checked against the
+   * role x facet matrix an admin controls from the Access Control page,
+   * instead of a role list hardcoded here. */
+  facet: Facet;
 }) {
-  const { firebaseUser, profile, loading } = useAuth();
+  const { firebaseUser, profile, loading: authLoading } = useAuth();
+  const { canAccess, loading: acLoading } = useAccessControl();
 
-  if (loading) return <div className="page-loading">Loading…</div>;
+  if (authLoading || acLoading) return <div className="page-loading">Loading…</div>;
   if (!firebaseUser) return <Navigate to="/" replace />;
-  if (allow && (!profile || !allow.includes(profile.role))) {
+  if (!profile || !canAccess(facet, profile.role)) {
     return <Navigate to="/" replace />;
   }
   return <>{children}</>;

@@ -5,7 +5,7 @@
 //   GOOGLE_APPLICATION_CREDENTIALS=/path/to/service-account.json \
 //     node scripts/set-role.mjs someone@example.com admin
 //
-// Valid roles: pending, customer, sales, counter, admin
+// Valid roles: pending, customer, sales, counter, admin, superadmin
 //
 // This uses the Firebase Admin SDK, which bypasses Firestore Security
 // Rules entirely — that's intentional and is how you bootstrap the very
@@ -19,7 +19,7 @@ import { getFirestore } from 'firebase-admin/firestore';
 import { readFileSync } from 'node:fs';
 
 const [, , email, role] = process.argv;
-const VALID_ROLES = ['pending', 'customer', 'sales', 'counter', 'admin'];
+const VALID_ROLES = ['pending', 'customer', 'sales', 'counter', 'admin', 'superadmin'];
 
 if (!email || !role || !VALID_ROLES.includes(role)) {
   console.error('Usage: node scripts/set-role.mjs <email> <role>');
