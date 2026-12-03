@@ -6,8 +6,13 @@ import type { Role, UserProfile } from '../types';
 const ROLES: Role[] = ['pending', 'customer', 'sales', 'counter', 'admin'];
 
 type EditableKey = 'partyName' | 'name' | 'mobile' | 'location';
-type SortKey = EditableKey | 'email' | 'role';
+type SortKey = EditableKey | 'email' | 'role' | 'createdAt';
 type SortDir = 'asc' | 'desc';
+
+function formatDate(ts: number | undefined): string {
+  if (!ts) return '—';
+  return new Date(ts).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+}
 
 // An inline-editable table cell. Kept as a separate, top-level component
 // (not nested inside AdminUsers) so React doesn't remount it — and lose
@@ -108,6 +113,12 @@ export default function AdminUsers() {
     });
     const dir = sortDir === 'asc' ? 1 : -1;
     return [...rows].sort((a, b) => {
+      if (sortKey === 'createdAt') {
+        const an = a.createdAt || 0;
+        const bn = b.createdAt || 0;
+        if (an === bn) return a.email.localeCompare(b.email);
+        return (an - bn) * dir;
+      }
       const av = (a[sortKey] || '').toString().toLowerCase();
       const bv = (b[sortKey] || '').toString().toLowerCase();
       if (av === bv) return a.email.localeCompare(b.email);
@@ -148,12 +159,16 @@ export default function AdminUsers() {
       <div className="dashboard-toolbar">
         <input
           type="text"
-          placeholder="Search by party name, name, email, mobile, location…"
+          placeholder="Search"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           className="log-search"
         />
-        <select value={roleFilter} onChange={(e) => setRoleFilter(e.target.value as 'all' | Role)}>
+        <select
+          className="role-select"
+          value={roleFilter}
+          onChange={(e) => setRoleFilter(e.target.value as 'all' | Role)}
+        >
           <option value="all">All roles</option>
           {ROLES.map((r) => (
             <option key={r} value={r}>
@@ -164,8 +179,20 @@ export default function AdminUsers() {
       </div>
       <div className="table-scroll">
       <table className="stock-table">
+        <colgroup>
+          <col style={{ width: '130px' }} />
+          <col style={{ width: '170px' }} />
+          <col style={{ width: '205px' }} />
+          <col style={{ width: '165px' }} />
+          <col style={{ width: '250px' }} />
+          <col style={{ width: '200px' }} />
+          <col style={{ width: '140px' }} />
+        </colgroup>
         <thead>
           <tr>
+            <th className="sortable" onClick={() => toggleSort('createdAt')}>
+              Date of Joining{sortIndicator('createdAt')}
+            </th>
             <th className="sortable" onClick={() => toggleSort('partyName')}>
               Party Name{sortIndicator('partyName')}
             </th>
@@ -189,6 +216,7 @@ export default function AdminUsers() {
         <tbody>
           {filtered.map((u) => (
             <tr key={u.uid}>
+              <td>{formatDate(u.createdAt)}</td>
               <td>
                 <EditableCell
                   uid={u.uid}
@@ -232,6 +260,7 @@ export default function AdminUsers() {
               </td>
               <td>
                 <select
+                  className="role-select"
                   value={u.role}
                   disabled={savingUid === u.uid}
                   onChange={(e) => changeRole(u.uid, e.target.value as Role)}
@@ -247,7 +276,7 @@ export default function AdminUsers() {
           ))}
           {filtered.length === 0 && (
             <tr>
-              <td colSpan={6}>No matching users.</td>
+              <td colSpan={7}>No matching users.</td>
             </tr>
           )}
         </tbody>

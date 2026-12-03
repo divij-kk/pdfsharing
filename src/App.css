@@ -605,7 +605,6 @@ h1 {
 .table-scroll .stock-table {
   box-shadow: none;
   border-radius: 0;
-  white-space: nowrap;
   /* The base .stock-table rule sets overflow: hidden (to clip its own
      rounded corners). That alone is enough to make this table itself a
      sticky-positioning container, so a sticky <th> inside it sticks to the
@@ -613,12 +612,47 @@ h1 {
      viewport — which looks exactly like sticky doing nothing. Undo it here;
      .table-scroll now owns the rounded-corner clipping instead. */
   overflow: visible;
+  /* Fixed layout + explicit <colgroup> px widths (set per table) so each
+     column gets real, generous room instead of being squeezed by its
+     input's min-width. Deliberately no width: 100% here — the table takes
+     exactly the width its columns add up to, so on a narrow viewport
+     .table-scroll's own horizontal scroll (it already scrolls both axes)
+     is the fallback rather than every column getting squeezed back down. */
+  table-layout: fixed;
+}
+
+.table-scroll .stock-table th,
+.table-scroll .stock-table td {
+  white-space: normal;
+  word-break: break-word;
 }
 
 .table-scroll thead th {
   position: sticky;
   top: 0;
   z-index: 1;
+}
+
+/* Shared look for a role <select> wherever it appears — inside the table
+   (already styled via .stock-table select) and the toolbar's role filter,
+   which otherwise falls back to the browser's plain select chrome since
+   it sits outside .stock-table. */
+.role-select {
+  padding: 7px 10px;
+  border-radius: 7px;
+  border: 1px solid var(--kk-border);
+  font-family: inherit;
+  font-size: 13px;
+  background: white;
+  color: var(--kk-text);
+  cursor: pointer;
+}
+
+/* Inside the table, fill the cell (its <col> width is already generous);
+   in the toolbar it keeps its own compact, content-sized width instead of
+   stretching across the flex row. */
+.table-scroll .role-select {
+  width: 100%;
 }
 
 .stock-table th.sortable {
