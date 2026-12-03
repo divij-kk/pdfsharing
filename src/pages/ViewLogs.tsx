@@ -5,7 +5,9 @@ import type { PdfViewLog } from '../types';
 
 // Shows the most recent rows rather than the whole (ever-growing) log —
 // search narrows within these; see Analytics.tsx for the same tradeoff.
-const LOG_LIMIT = 500;
+// Comfortably covers today's ~1,185 logged views with room to grow; raise
+// this again once the log is consistently brushing up against it.
+const LOG_LIMIT = 5000;
 
 function viewedAtMillis(ts: unknown): number {
   if (!ts) return 0;
