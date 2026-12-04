@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { collection, limit, onSnapshot, orderBy, query } from 'firebase/firestore';
 import { db } from '../firebase';
 import { configFor } from '../lib/categories';
+import { useUserProfiles } from '../hooks/useUserProfiles';
 import type { PdfViewLog } from '../types';
 
 // MVP: aggregate client-side over the most recent rows rather than reading
@@ -81,6 +82,7 @@ export default function Analytics() {
   // Forces a recompute every 30s so "2m ago" / "today" stay accurate on a
   // tab left open, without needing a fresh Firestore write to trigger it.
   const [, setTick] = useState(0);
+  const { profiles, loading: profilesLoading } = useUserProfiles();
 
   useEffect(() => {
     const q = query(collection(db, 'pdfViews'), orderBy('viewedAt', 'desc'), limit(ROW_LIMIT));
@@ -102,9 +104,30 @@ export default function Analytics() {
 
   const now = Date.now();
 
+  // Join each row against the viewer's current profile — so renaming
+  // someone's party name / name / location on the Users page is reflected
+  // in every chart here, including their past views, not just new ones.
+  // Falls back to the row's own snapshot when the account has no live
+  // profile (e.g. it was deleted). This also means the KK-exclusion check
+  // below (isInternal) always goes by the current party name, not whatever
+  // it was at view time.
+  const liveRows = useMemo(() => {
+    if (!profiles.size) return rows;
+    return rows.map((r) => {
+      const p = profiles.get(r.uid);
+      if (!p) return r;
+      return {
+        ...r,
+        partyName: p.partyName ?? r.partyName,
+        name: p.name ?? r.name,
+        location: p.location ?? r.location,
+      };
+    });
+  }, [rows, profiles]);
+
   // Real customer traffic only — every tile and chart on this page is
-  // computed from this, never from `rows` directly.
-  const realRows = useMemo(() => rows.filter((r) => !isInternal(r)), [rows]);
+  // computed from this, never from `rows`/`liveRows` directly.
+  const realRows = useMemo(() => liveRows.filter((r) => !isInternal(r)), [liveRows]);
 
   const rangeBounds = useMemo((): { from: number; to: number } => {
     if (range === '7d') return { from: now - 7 * 86400000, to: now };
@@ -282,7 +305,7 @@ export default function Analytics() {
             ? `Custom · ${customFrom} to ${customTo}`
             : 'Custom range';
 
-  if (loading) return <div className="page-loading">Loading…</div>;
+  if (loading || profilesLoading) return <div className="page-loading">Loading…</div>;
 
   return (
     <div className="page dashboard-page analytics-page">

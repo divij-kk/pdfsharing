@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { collection, limit, onSnapshot, orderBy, query } from 'firebase/firestore';
 import { db } from '../firebase';
+import { useUserProfiles } from '../hooks/useUserProfiles';
 import type { PdfViewLog } from '../types';
 
 // Shows the most recent rows rather than the whole (ever-growing) log —
@@ -62,6 +63,7 @@ export default function ViewLogs() {
   const [filters, setFilters] = useState<Record<ColKey, string>>(EMPTY_FILTERS);
   const [sortKey, setSortKey] = useState<ColKey>('viewedAt');
   const [sortDir, setSortDir] = useState<SortDir>('desc');
+  const { profiles, loading: profilesLoading } = useUserProfiles();
 
   useEffect(() => {
     const q = query(collection(db, 'pdfViews'), orderBy('viewedAt', 'desc'), limit(LOG_LIMIT));
@@ -75,6 +77,27 @@ export default function ViewLogs() {
     );
     return () => unsub();
   }, []);
+
+  // Join each row against the viewer's current profile, so editing a party
+  // name / name / mobile / location on the Users page is reflected on every
+  // past view by that account too, not just new ones — rather than only
+  // ever showing whatever got snapshotted onto the pdfViews doc at view
+  // time. Falls back to that snapshot when the account has no live profile
+  // (e.g. it was deleted).
+  const liveRows = useMemo(() => {
+    if (!profiles.size) return rows;
+    return rows.map((r) => {
+      const p = profiles.get(r.uid);
+      if (!p) return r;
+      return {
+        ...r,
+        partyName: p.partyName ?? r.partyName,
+        name: p.name ?? r.name,
+        mobile: p.mobile ?? r.mobile,
+        location: p.location ?? r.location,
+      };
+    });
+  }, [rows, profiles]);
 
   function toggleSort(key: ColKey) {
     if (key === sortKey) {
@@ -103,7 +126,7 @@ export default function ViewLogs() {
   }
 
   const filtered = useMemo(() => {
-    const rowsFiltered = rows.filter((r) =>
+    const rowsFiltered = liveRows.filter((r) =>
       COLUMNS.every((c) => {
         const f = filters[c.key].trim().toLowerCase();
         if (!f) return true;
@@ -121,9 +144,9 @@ export default function ViewLogs() {
       return av.localeCompare(bv) * dir;
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rows, filters, sortKey, sortDir]);
+  }, [liveRows, filters, sortKey, sortDir]);
 
-  if (loading) return <div className="page-loading">Loading…</div>;
+  if (loading || profilesLoading) return <div className="page-loading">Loading…</div>;
 
   return (
     <div className="page dashboard-page logs-page">
