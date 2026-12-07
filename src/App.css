@@ -523,6 +523,24 @@ h1 {
   border: none;
 }
 
+.modal-image {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  object-fit: contain;
+  background: var(--kk-bg);
+}
+
+.modal-image-loading,
+.modal-image-error {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--kk-muted);
+  font-size: 14px;
+}
+
 /* ---------- Dashboard ---------- */
 
 .dashboard-page h1 {
@@ -833,6 +851,33 @@ h1 {
 .message-preview button:hover {
   border-color: var(--kk-primary);
   color: var(--kk-primary);
+}
+
+/* ---------- Product images ---------- */
+
+.img-thumb {
+  width: 72px;
+  height: 72px;
+  object-fit: contain;
+  border-radius: 8px;
+  border: 1px solid var(--kk-border);
+  background: var(--kk-bg);
+}
+
+.img-thumb-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--kk-muted);
+  font-size: 11px;
+  text-align: center;
+  padding: 4px;
+}
+
+.uploading-label {
+  margin-left: 8px;
+  font-size: 12.5px;
+  color: var(--kk-muted);
 }
 
 /* ---------- View logs ---------- */

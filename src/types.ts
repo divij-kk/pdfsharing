@@ -23,6 +23,13 @@ export interface Product {
   booked: number;
   ready: number;
   pdfUrl: string; // Firebase Storage download URL, '' if none
+  // True once a preview image has been uploaded for this SKU. Unlike
+  // pdfUrl, no URL is stored here — the image always lives at the
+  // deterministic Storage path `products/<sku>.png`, so replacing it is
+  // just overwriting that same file; nothing in Firestore has to change
+  // except this flag being set the first time. See ProductImages.tsx and
+  // scripts/migrate-product-images.mjs.
+  hasImage?: boolean;
 }
 
 // One row per PDF opened in the customer catalog — lets staff see who's
@@ -50,7 +57,7 @@ export interface PdfViewLog {
 // single Firestore doc (config/accessControl) so an admin can change it
 // without a code deploy. Facet keys match the routes they gate.
 // ---------------------------------------------------------------------
-export type Facet = 'catalog' | 'users' | 'viewLogs' | 'analytics' | 'accessControl';
+export type Facet = 'catalog' | 'users' | 'viewLogs' | 'analytics' | 'accessControl' | 'productImages';
 
 export type AccessMatrix = Record<Facet, Partial<Record<Role, boolean>>>;
 
@@ -70,6 +77,7 @@ export const FACETS: FacetInfo[] = [
   { key: 'viewLogs', name: 'View Logs', desc: 'Who viewed what, and when' },
   { key: 'analytics', name: 'Analytics', desc: 'Trends, hot items, hot leads' },
   { key: 'accessControl', name: 'Access Control', desc: 'This page', lockedFor: ['superadmin'] },
+  { key: 'productImages', name: 'Product Images', desc: 'Upload/replace catalog preview images' },
 ];
 
 export const ALL_ROLES: Role[] = ['pending', 'customer', 'sales', 'counter', 'admin', 'superadmin'];
@@ -82,4 +90,5 @@ export const DEFAULT_ACCESS_MATRIX: AccessMatrix = {
   viewLogs: { pending: false, customer: false, sales: true, counter: true, admin: true, superadmin: true },
   analytics: { pending: false, customer: false, sales: false, counter: false, admin: true, superadmin: true },
   accessControl: { pending: false, customer: false, sales: false, counter: false, admin: true, superadmin: true },
+  productImages: { pending: false, customer: false, sales: true, counter: true, admin: true, superadmin: true },
 };

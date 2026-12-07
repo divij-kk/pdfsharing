@@ -49,6 +49,11 @@ export default function Nav() {
             Access Control
           </NavLink>
         )}
+        {canAccess('productImages', role) && (
+          <NavLink to="/admin/product-images" className={navLinkClass}>
+            Product Images
+          </NavLink>
+        )}
       </nav>
       <div className="nav-user">
         {firebaseUser && (

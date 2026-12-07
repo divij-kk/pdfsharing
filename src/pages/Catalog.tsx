@@ -6,6 +6,7 @@ import { useProducts } from '../hooks/useProducts';
 import GoogleSignInGate from '../components/GoogleSignInGate';
 import CustomerIntakeForm from '../components/CustomerIntakeForm';
 import PdfViewerModal from '../components/PdfViewerModal';
+import ImageViewerModal from '../components/ImageViewerModal';
 import { toViewableUrl } from '../lib/pdfUrl';
 import {
   buildCategoryTree,
@@ -33,15 +34,16 @@ export default function Catalog() {
   const [searchQuery, setSearchQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
 
-  // Customer catalog: only SKUs that have a PDF.
-  const withPdf = useMemo(() => products.filter((p) => !!p.pdfUrl), [products]);
+  // Customer catalog: only SKUs that have something to show — a PDF, a
+  // preview PNG (see ImageViewerModal), or both.
+  const viewableProducts = useMemo(() => products.filter((p) => !!p.pdfUrl || p.hasImage), [products]);
 
   // Parent group -> display label -> raw inventory type code(s), built only
   // from types actually present so empty categories never show up.
   const categoryTree = useMemo(() => {
-    const rawTypes = Array.from(new Set(withPdf.map((p) => p.type)));
+    const rawTypes = Array.from(new Set(viewableProducts.map((p) => p.type)));
     return buildCategoryTree(rawTypes);
-  }, [withPdf]);
+  }, [viewableProducts]);
 
   const superGroups = useMemo(() => groupBySuperGroup(categoryTree), [categoryTree]);
 
@@ -57,10 +59,10 @@ export default function Catalog() {
 
   const productsInLabel = useMemo(() => {
     if (!activeLabelData) return [];
-    return withPdf
+    return viewableProducts
       .filter((p) => activeLabelData.codes.includes(p.type))
       .sort((a, b) => a.name.localeCompare(b.name));
-  }, [withPdf, activeLabelData]);
+  }, [viewableProducts, activeLabelData]);
 
   // Search by product name, across the whole catalog regardless of where
   // you're browsing — shown as a dropdown under the search box on the home
@@ -68,8 +70,8 @@ export default function Catalog() {
   const searchResults = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     if (!q) return [];
-    return withPdf.filter((p) => p.name.toLowerCase().includes(q)).slice(0, SEARCH_RESULT_LIMIT);
-  }, [withPdf, searchQuery]);
+    return viewableProducts.filter((p) => p.name.toLowerCase().includes(q)).slice(0, SEARCH_RESULT_LIMIT);
+  }, [viewableProducts, searchQuery]);
 
   function selectGroup(group: string | null) {
     setActiveGroup(group);
@@ -131,6 +133,12 @@ export default function Catalog() {
   if (loading) return <div className="page-loading">Loading catalog…</div>;
 
   if (viewing) {
+    // Prefer the preview PNG once a SKU has one — it's faster and lighter
+    // than embedding the PDF. Falls back to the PDF for any SKU that
+    // hasn't been migrated yet.
+    if (viewing.hasImage) {
+      return <ImageViewerModal title={viewing.name} sku={viewing.sku} onClose={() => setViewing(null)} />;
+    }
     return (
       <PdfViewerModal
         title={viewing.name}

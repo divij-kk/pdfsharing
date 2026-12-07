@@ -8,6 +8,7 @@ import AdminUsers from './pages/AdminUsers';
 import ViewLogs from './pages/ViewLogs';
 import Analytics from './pages/Analytics';
 import AccessControl from './pages/AccessControl';
+import ProductImages from './pages/ProductImages';
 import './App.css';
 
 export default function App() {
@@ -49,6 +50,14 @@ export default function App() {
               element={
                 <ProtectedRoute facet="accessControl">
                   <AccessControl />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/admin/product-images"
+              element={
+                <ProtectedRoute facet="productImages">
+                  <ProductImages />
                 </ProtectedRoute>
               }
             />
