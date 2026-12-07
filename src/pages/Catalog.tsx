@@ -82,7 +82,9 @@ export default function Catalog() {
   const { products, loading } = useProducts(!!firebaseUser);
   const { starredSkus, toggleStar } = useStarredSkus(firebaseUser?.uid);
   const logView = useViewLogger();
-  const [viewing, setViewing] = useState<Product | null>(null);
+  // Which product is open, plus which on-screen list it was opened from —
+  // left/right navigation in the viewer moves through that same list.
+  const [viewing, setViewing] = useState<{ product: Product; list: Product[] } | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [filters, setFilters] = useState<Record<TierKey, string>>(EMPTY_FILTERS);
 
@@ -180,8 +182,13 @@ export default function Catalog() {
     return filterablePool.filter((p) => p.name.toLowerCase().includes(q)).sort((a, b) => a.name.localeCompare(b.name));
   }, [filterablePool, searchQuery]);
 
-  function openProduct(p: Product) {
-    setViewing(p);
+  function openProduct(p: Product, list: Product[]) {
+    setViewing({ product: p, list });
+    logView(p);
+  }
+
+  function handleNavigate(p: Product) {
+    setViewing((prev) => (prev ? { product: p, list: prev.list } : prev));
     logView(p);
   }
 
@@ -210,7 +217,16 @@ export default function Catalog() {
   if (loading) return <div className="page-loading">Loading catalog…</div>;
 
   if (viewing) {
-    return <ProductViewerModal product={viewing} onClose={() => setViewing(null)} />;
+    return (
+      <ProductViewerModal
+        product={viewing.product}
+        products={viewing.list}
+        starred={starredSkus.has(viewing.product.sku)}
+        onToggleStar={handleToggleStar}
+        onNavigate={handleNavigate}
+        onClose={() => setViewing(null)}
+      />
+    );
   }
 
   // Home screen — search box, popular carousel, the tiered filter panel,
@@ -241,7 +257,7 @@ export default function Catalog() {
                 <ProductTile
                   product={p}
                   starred={starredSkus.has(p.sku)}
-                  onOpen={openProduct}
+                  onOpen={(product) => openProduct(product, popularProducts)}
                   onToggleStar={handleToggleStar}
                   className="carousel-card"
                 />
@@ -315,7 +331,7 @@ export default function Catalog() {
                 key={p.sku}
                 product={p}
                 starred={starredSkus.has(p.sku)}
-                onOpen={openProduct}
+                onOpen={(product) => openProduct(product, searchResults)}
                 onToggleStar={handleToggleStar}
               />
             ))}
@@ -335,7 +351,7 @@ export default function Catalog() {
                 key={p.sku}
                 product={p}
                 starred={starredSkus.has(p.sku)}
-                onOpen={openProduct}
+                onOpen={(product) => openProduct(product, filteredProducts)}
                 onToggleStar={handleToggleStar}
               />
             ))}

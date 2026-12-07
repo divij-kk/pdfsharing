@@ -481,6 +481,51 @@ h1 {
   flex-direction: column;
   overflow: hidden;
   box-shadow: var(--shadow-lg);
+  position: relative;
+}
+
+/* The star button is shared with ProductTile, where it belongs in the
+   top-right corner — inside the viewer it reads better bottom-right,
+   clear of both the header and the left/right nav arrows. */
+.modal-card > .star-btn {
+  top: auto;
+  bottom: 14px;
+  right: 14px;
+  z-index: 5;
+}
+
+.modal-nav {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 38px;
+  height: 38px;
+  border-radius: 999px;
+  border: 1px solid var(--kk-border);
+  background: var(--kk-card);
+  color: var(--kk-text);
+  font-size: 22px;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: var(--shadow-sm);
+  z-index: 5;
+  padding: 0;
+}
+
+.modal-nav:hover {
+  border-color: var(--kk-primary);
+  color: var(--kk-primary);
+}
+
+.modal-nav-prev {
+  left: 14px;
+}
+
+.modal-nav-next {
+  right: 14px;
 }
 
 .modal-header {
@@ -1833,6 +1878,9 @@ table.matrix td.toggle-cell {
 
 .product-card-wrap .product-card {
   width: 100%;
+  /* Leaves the star button's top-right corner clear of the product name,
+     instead of text flowing underneath it. */
+  padding-right: 44px;
 }
 
 .star-btn {
@@ -1977,9 +2025,19 @@ table.matrix td.toggle-cell {
 
 /* Phone view: the fixed-width label beside a wrapping chip grid reads as
    clutter (label floating next to 2-3 rows of chips). Stack each tier as
-   heading-then-chips instead, and keep the chips themselves to one
-   horizontally-scrollable line rather than wrapping. */
+   heading-then-chips instead; the chips can still wrap to a second line,
+   they just do it under their own heading instead of beside it. */
 @media (max-width: 640px) {
+  .filter-panel,
+  .filter-tiers,
+  .filter-tier,
+  .filter-tier .chip-row {
+    /* A flex item's default min-width is its content's min-content size —
+       without this, a long run of chips can force this (and every
+       ancestor up to the page) wider than the screen instead of wrapping. */
+    min-width: 0;
+  }
+
   .filter-tier {
     flex-direction: column;
     align-items: stretch;
@@ -1991,14 +2049,7 @@ table.matrix td.toggle-cell {
   }
 
   .filter-tier .chip-row {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    scrollbar-width: thin;
-    padding-bottom: 4px;
-  }
-
-  .filter-tier .chip-row .chip {
-    flex: 0 0 auto;
+    max-width: 100%;
   }
 }
 

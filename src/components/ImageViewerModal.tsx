@@ -7,15 +7,11 @@ import { storage } from '../firebase';
 // URL stored on the product doc. Resolving the actual download URL here
 // (instead of ever storing one in Firestore) is what lets replacing a
 // product's image be a plain file overwrite — nothing else to update.
-export default function ImageViewerModal({
-  title,
-  sku,
-  onClose,
-}: {
-  title: string;
-  sku: string;
-  onClose: () => void;
-}) {
+//
+// Renders only the image/loading/error content — the modal chrome (header,
+// close button, nav, star) lives in ProductViewerModal, which is the only
+// thing that renders this.
+export default function ImageViewerModal({ title, sku }: { title: string; sku: string }) {
   const [url, setUrl] = useState<string | null>(null);
   const [error, setError] = useState(false);
 
@@ -35,23 +31,11 @@ export default function ImageViewerModal({
     };
   }, [sku]);
 
-  return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal-card" onClick={(e) => e.stopPropagation()}>
-        <div className="modal-header">
-          <h2>{title}</h2>
-          <button onClick={onClose} aria-label="Close">
-            ×
-          </button>
-        </div>
-        {error ? (
-          <div className="modal-image-error">Couldn't load this image. Please try again.</div>
-        ) : url ? (
-          <img src={url} alt={title} className="modal-image" />
-        ) : (
-          <div className="modal-image-loading">Loading…</div>
-        )}
-      </div>
-    </div>
-  );
+  if (error) {
+    return <div className="modal-image-error">Couldn't load this image. Please try again.</div>;
+  }
+  if (!url) {
+    return <div className="modal-image-loading">Loading…</div>;
+  }
+  return <img src={url} alt={title} className="modal-image" />;
 }

@@ -27,6 +27,11 @@ export default function Starred() {
     logView(p);
   }
 
+  function handleNavigate(p: Product) {
+    setViewing(p);
+    logView(p);
+  }
+
   function handleToggleStar(p: Product) {
     toggleStar(p).catch(() => {
       // Best-effort — a failed star toggle isn't worth interrupting browsing for.
@@ -36,7 +41,16 @@ export default function Starred() {
   if (loading || starsLoading) return <div className="page-loading">Loading…</div>;
 
   if (viewing) {
-    return <ProductViewerModal product={viewing} onClose={() => setViewing(null)} />;
+    return (
+      <ProductViewerModal
+        product={viewing}
+        products={starredProducts}
+        starred
+        onToggleStar={handleToggleStar}
+        onNavigate={handleNavigate}
+        onClose={() => setViewing(null)}
+      />
+    );
   }
 
   return (
