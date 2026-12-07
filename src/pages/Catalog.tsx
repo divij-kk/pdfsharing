@@ -7,16 +7,6 @@ import GoogleSignInGate from '../components/GoogleSignInGate';
 import CustomerIntakeForm from '../components/CustomerIntakeForm';
 import ProductViewerModal from '../components/ProductViewerModal';
 import ProductTile from '../components/ProductTile';
-import {
-  buildCategoryTree,
-  groupBySuperGroup,
-  buttonLabelFor,
-  subHeadingsFor,
-  labelButtonText,
-  KIDS_GROUP_NAME,
-  KIDS_TYPE_ORDER,
-  kidsTypeFor,
-} from '../lib/categories';
 import type { Product } from '../types';
 
 // ---------------------------------------------------------------------
@@ -92,8 +82,6 @@ export default function Catalog() {
   const { products, loading } = useProducts(!!firebaseUser);
   const { starredSkus, toggleStar } = useStarredSkus(firebaseUser?.uid);
   const logView = useViewLogger();
-  const [activeGroup, setActiveGroup] = useState<string | null>(null);
-  const [activeLabel, setActiveLabel] = useState<string | null>(null);
   const [viewing, setViewing] = useState<Product | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [filters, setFilters] = useState<Record<TierKey, string>>(EMPTY_FILTERS);
@@ -106,32 +94,6 @@ export default function Catalog() {
   // search box, the popular carousel) works from this pool — discontinued
   // SKUs never appear anywhere in the customer catalog.
   const filterablePool = useMemo(() => viewableProducts.filter((p) => !p.discontinued), [viewableProducts]);
-
-  // Parent group -> display label -> raw inventory type code(s), built only
-  // from types actually present so empty categories never show up.
-  const categoryTree = useMemo(() => {
-    const rawTypes = Array.from(new Set(filterablePool.map((p) => p.type)));
-    return buildCategoryTree(rawTypes);
-  }, [filterablePool]);
-
-  const superGroups = useMemo(() => groupBySuperGroup(categoryTree), [categoryTree]);
-
-  const activeGroupData = useMemo(
-    () => categoryTree.find((g) => g.group === activeGroup) ?? null,
-    [categoryTree, activeGroup]
-  );
-
-  const activeLabelData = useMemo(
-    () => activeGroupData?.labels.find((l) => l.label === activeLabel) ?? null,
-    [activeGroupData, activeLabel]
-  );
-
-  const productsInLabel = useMemo(() => {
-    if (!activeLabelData) return [];
-    return filterablePool
-      .filter((p) => activeLabelData.codes.includes(p.type))
-      .sort((a, b) => a.name.localeCompare(b.name));
-  }, [filterablePool, activeLabelData]);
 
   // Popular Items — manually curated by staff (Product Images page), never
   // computed from view counts or any other metric, so what shows here is
@@ -168,14 +130,33 @@ export default function Catalog() {
     });
   }, [filterablePool, filters]);
 
+  // Sub-Type means something different per Type (2 FOLD/3 FOLD for
+  // Folding, rib counts for Straight, etc.), so unlike the other tiers it
+  // doesn't show a stable catalog-wide value list — it's hidden until a
+  // Type is chosen, and then only offers values that actually occur within
+  // that Type.
+  const subTypeOptions = useMemo((): string[] => {
+    if (filters.superType === 'all') return [];
+    const raw = Array.from(
+      new Set(
+        filterablePool
+          .filter((p) => p.superType === filters.superType)
+          .map((p) => p.type2)
+          .filter(Boolean)
+      )
+    ) as string[];
+    return orderValues('type2', raw);
+  }, [filterablePool, filters.superType]);
+
   const anyFilterActive = TIER_KEYS.some((k) => filters[k] !== 'all');
 
+  // With every tier left at "all" this simply returns everything in
+  // filterablePool — there's no separate "unfiltered" branch anymore, the
+  // flat grid always renders from this one list.
   const filteredProducts = useMemo(() => {
-    if (!anyFilterActive) return [];
     return filterablePool
       .filter((p) => matchesUpTo(p, filters, TIER_KEYS.length))
       .sort((a, b) => a.name.localeCompare(b.name));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filterablePool, filters]);
 
   function setTier(tierIndex: number, value: string) {
@@ -198,19 +179,6 @@ export default function Catalog() {
     if (!q) return [];
     return filterablePool.filter((p) => p.name.toLowerCase().includes(q)).sort((a, b) => a.name.localeCompare(b.name));
   }, [filterablePool, searchQuery]);
-
-  function selectGroup(group: string | null) {
-    setActiveGroup(group);
-    if (!group) {
-      setActiveLabel(null);
-      return;
-    }
-    // A category with only one sub-type (Garden, Kids) skips straight to
-    // its products — no point showing an in-between screen with a single
-    // button on it.
-    const g = categoryTree.find((x) => x.group === group);
-    setActiveLabel(g && g.labels.length === 1 ? g.labels[0].label : null);
-  }
 
   function openProduct(p: Product) {
     setViewing(p);
@@ -245,120 +213,10 @@ export default function Catalog() {
     return <ProductViewerModal product={viewing} onClose={() => setViewing(null)} />;
   }
 
-  // Level 3: products within the selected category (which may roll up more
-  // than one raw inventory type code, e.g. Hilton + Hulk).
-  if (activeGroupData && activeLabelData) {
-    // When the group has only one category, selectGroup() already skipped
-    // straight here — so "back" should go all the way to the top rather
-    // than to an in-between screen with the same single button on it.
-    const singleCategoryGroup = activeGroupData.labels.length === 1;
-    const goBack = () => (singleCategoryGroup ? selectGroup(null) : setActiveLabel(null));
-    const backLabel = singleCategoryGroup ? 'All categories' : activeGroupData.group;
-
-    // Kids Umbrellas has no further sub-category to drill into — instead of
-    // one flat product grid, segregate it by item type (read from the
-    // product's name) so each type gets its own heading on this one page.
-    if (activeGroupData.group === KIDS_GROUP_NAME) {
-      const byType = new Map<string, Product[]>();
-      productsInLabel.forEach((p) => {
-        const t = kidsTypeFor(p.name);
-        if (!byType.has(t)) byType.set(t, []);
-        byType.get(t)!.push(p);
-      });
-      return (
-        <div className="page catalog-page">
-          <button className="back-link" onClick={goBack}>
-            ← {backLabel}
-          </button>
-          <h1>{activeGroupData.group}</h1>
-          {KIDS_TYPE_ORDER.filter((t) => (byType.get(t) ?? []).length > 0).map((t) => (
-            <section key={t} className="catalog-section">
-              <h2 className="sub-heading">{t}</h2>
-              <div className="product-grid">
-                {(byType.get(t) ?? []).map((p) => (
-                  <ProductTile
-                    key={p.sku}
-                    product={p}
-                    starred={starredSkus.has(p.sku)}
-                    onOpen={openProduct}
-                    onToggleStar={handleToggleStar}
-                  />
-                ))}
-              </div>
-            </section>
-          ))}
-          {productsInLabel.length === 0 && <p>No products in this category yet.</p>}
-        </div>
-      );
-    }
-
-    return (
-      <div className="page catalog-page">
-        <button className="back-link" onClick={goBack}>
-          ← {backLabel}
-        </button>
-        <h1>{activeLabelData.label}</h1>
-        <div className="product-grid">
-          {productsInLabel.map((p) => (
-            <ProductTile
-              key={p.sku}
-              product={p}
-              starred={starredSkus.has(p.sku)}
-              onOpen={openProduct}
-              onToggleStar={handleToggleStar}
-            />
-          ))}
-          {productsInLabel.length === 0 && <p>No products in this category yet.</p>}
-        </div>
-      </div>
-    );
-  }
-
-  // Level 2: categories within the selected parent group — some groups
-  // bucket their categories under named sub-headings (e.g. Regular Size /
-  // Golf Size), the rest show a flat list same as always.
-  if (activeGroupData) {
-    const subheadings = subHeadingsFor(activeGroupData);
-    return (
-      <div className="page catalog-page">
-        <button className="back-link" onClick={() => selectGroup(null)}>
-          ← All categories
-        </button>
-        <h1>{activeGroupData.group}</h1>
-        {subheadings ? (
-          subheadings.map((sh) => (
-            <section key={sh.heading} className="catalog-section">
-              <h2 className="sub-heading">{sh.heading}</h2>
-              <div className="product-grid">
-                {sh.labels.map((l) => (
-                  <button
-                    key={l.label}
-                    className="product-card type-card"
-                    onClick={() => setActiveLabel(l.label)}
-                  >
-                    {labelButtonText(l.label)}
-                  </button>
-                ))}
-              </div>
-            </section>
-          ))
-        ) : (
-          <div className="product-grid">
-            {activeGroupData.labels.map((l) => (
-              <button key={l.label} className="product-card type-card" onClick={() => setActiveLabel(l.label)}>
-                {l.label}
-              </button>
-            ))}
-            {activeGroupData.labels.length === 0 && <p>No products in this category yet.</p>}
-          </div>
-        )}
-      </div>
-    );
-  }
-
-  // Level 1: home screen — search box, popular carousel, the tiered filter
-  // panel, and either grouped browsing (nothing active) or a flat results
-  // grid (search typed, or any filter tier set).
+  // Home screen — search box, popular carousel, the tiered filter panel,
+  // and a flat results grid (grouped category browsing was removed; the
+  // grid always reflects the current filters, or everything when none are
+  // set).
   const searching = !!searchQuery.trim();
 
   return (
@@ -368,7 +226,7 @@ export default function Catalog() {
         <input
           type="text"
           className="search-input"
-          placeholder="Search by SKU or product name"
+          placeholder="Search by product name"
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
         />
@@ -405,7 +263,12 @@ export default function Catalog() {
           </div>
           <div className="filter-tiers">
             {TIER_KEYS.map((key, i) => {
+              // Sub-Type is meaningless until a Type is picked (2 FOLD and
+              // 12 RIBS have nothing to do with each other) — hide the
+              // whole row until then.
+              if (key === 'type2' && filters.superType === 'all') return null;
               const avail = new Set(availableTierValues[i]);
+              const values = key === 'type2' ? subTypeOptions : allTierValues[i];
               return (
                 <div className="filter-tier" key={key}>
                   <span className="filter-label">{TIER_LABELS[key]}</span>
@@ -417,7 +280,7 @@ export default function Catalog() {
                     >
                       ALL
                     </button>
-                    {allTierValues[i].map((v) => {
+                    {values.map((v) => {
                       const disabled = !avail.has(v);
                       const active = filters[key] === v;
                       const text = key === 'budget' ? 'BUDGET' : v.toUpperCase();
@@ -459,10 +322,12 @@ export default function Catalog() {
           </div>
           {searchResults.length === 0 && <p>No umbrellas match &quot;{searchQuery.trim()}&quot;.</p>}
         </section>
-      ) : anyFilterActive ? (
+      ) : (
         <section className="catalog-section">
           <h2 className="catalog-section-heading">
-            {filteredProducts.length} of {filterablePool.length} umbrellas
+            {anyFilterActive
+              ? `${filteredProducts.length} of ${filterablePool.length} umbrellas`
+              : `${filterablePool.length} umbrellas`}
           </h2>
           <div className="product-grid">
             {filteredProducts.map((p) => (
@@ -477,22 +342,6 @@ export default function Catalog() {
           </div>
           {filteredProducts.length === 0 && <p>No umbrellas match these filters.</p>}
         </section>
-      ) : (
-        <>
-          {superGroups.map((sg) => (
-            <section key={sg.superGroup} className="catalog-section">
-              <h2 className="catalog-section-heading">{sg.superGroup}</h2>
-              <div className="product-grid">
-                {sg.groups.map((g) => (
-                  <button key={g.group} className="product-card type-card" onClick={() => selectGroup(g.group)}>
-                    {buttonLabelFor(g.group)}
-                  </button>
-                ))}
-              </div>
-            </section>
-          ))}
-          {categoryTree.length === 0 && <p>No products available yet.</p>}
-        </>
       )}
     </div>
   );

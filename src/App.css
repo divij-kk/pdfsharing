@@ -1975,6 +1975,33 @@ table.matrix td.toggle-cell {
   cursor: not-allowed;
 }
 
+/* Phone view: the fixed-width label beside a wrapping chip grid reads as
+   clutter (label floating next to 2-3 rows of chips). Stack each tier as
+   heading-then-chips instead, and keep the chips themselves to one
+   horizontally-scrollable line rather than wrapping. */
+@media (max-width: 640px) {
+  .filter-tier {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+  }
+
+  .filter-tier .filter-label {
+    flex: none;
+  }
+
+  .filter-tier .chip-row {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: thin;
+    padding-bottom: 4px;
+  }
+
+  .filter-tier .chip-row .chip {
+    flex: 0 0 auto;
+  }
+}
+
 /* ---------- Starred page ---------- */
 
 .starred-page .empty-state {

@@ -46,7 +46,6 @@ export default function Starred() {
         <div className="empty-state">
           <div className="empty-state-mark">★</div>
           <h3>Nothing starred yet</h3>
-          <p>Tap the star on any umbrella while browsing to save it here for next time.</p>
         </div>
       ) : (
         <div className="product-grid">
