@@ -42,6 +42,45 @@ function customerDisplay(partyName?: string, name?: string, email?: string): str
   return partyName || name || email || 'Unknown';
 }
 
+// "Time Spent in App" — there's no session-duration tracking in the data
+// model (pdfViews only records a point-in-time viewedAt), so this is an
+// honest approximation: consecutive views more than SESSION_GAP_MS apart
+// are treated as separate browsing sessions, and each session's length is
+// its first-view-to-last-view span (a single view in a session contributes
+// 0, since there's no way to know how long they looked at it). This
+// undercounts idle browsing and any session with only one view, but needs
+// no new tracking or extra Firestore writes.
+const SESSION_GAP_MS = 30 * 60 * 1000;
+
+function approximateTimeSpentMs(sortedTimestamps: number[]): number {
+  if (sortedTimestamps.length < 2) return 0;
+  let total = 0;
+  let sessionStart = sortedTimestamps[0];
+  let prev = sortedTimestamps[0];
+  for (let i = 1; i < sortedTimestamps.length; i++) {
+    const t = sortedTimestamps[i];
+    if (t - prev > SESSION_GAP_MS) {
+      total += prev - sessionStart;
+      sessionStart = t;
+    }
+    prev = t;
+  }
+  total += prev - sessionStart;
+  return total;
+}
+
+function fmtTimeSpent(ms: number): string {
+  if (ms <= 0) return '—';
+  const totalMin = Math.round(ms / 60000);
+  if (totalMin < 1) return '<1m';
+  if (totalMin < 60) return `${totalMin}m`;
+  const h = Math.floor(totalMin / 60);
+  const m = totalMin % 60;
+  return m ? `${h}h ${m}m` : `${h}h`;
+}
+
+type LeadSortKey = 'party' | 'skusViewed' | 'timeSpentMs' | 'lastMs' | 'status';
+
 // "Long Umbrellas - Manual Open" -> "Long · Manual" — the heatmap's
 // columns are narrow, so trade the full catalog-group name for something
 // that fits; the bar lists next to it still show the name in full.
@@ -79,6 +118,9 @@ export default function Analytics() {
   const [range, setRange] = useState<RangeKey>('30d');
   const [customFrom, setCustomFrom] = useState('');
   const [customTo, setCustomTo] = useState('');
+  const [leadSearch, setLeadSearch] = useState('');
+  const [leadSortKey, setLeadSortKey] = useState<LeadSortKey>('skusViewed');
+  const [leadSortDir, setLeadSortDir] = useState<'asc' | 'desc'>('desc');
   // Forces a recompute every 30s so "2m ago" / "today" stay accurate on a
   // tab left open, without needing a fresh Firestore write to trigger it.
   const [, setTick] = useState(0);
@@ -250,27 +292,76 @@ export default function Analytics() {
   const hotLeads = useMemo(() => {
     const byUid = new Map<
       string,
-      { uid: string; partyName?: string; name?: string; email?: string; views: number; lastMs: number }
+      {
+        uid: string;
+        partyName?: string;
+        name?: string;
+        email?: string;
+        skus: Set<string>;
+        timestamps: number[];
+        lastMs: number;
+      }
     >();
     rangeRows.forEach((r) => {
       const ms = viewedAtMillis(r.viewedAt);
-      const existing = byUid.get(r.uid);
-      if (existing) {
-        existing.views += 1;
-        if (ms > existing.lastMs) {
-          existing.lastMs = ms;
-          existing.partyName = r.partyName;
-          existing.name = r.name;
-          existing.email = r.email;
-        }
-      } else {
-        byUid.set(r.uid, { uid: r.uid, partyName: r.partyName, name: r.name, email: r.email, views: 1, lastMs: ms });
+      let existing = byUid.get(r.uid);
+      if (!existing) {
+        existing = { uid: r.uid, partyName: r.partyName, name: r.name, email: r.email, skus: new Set(), timestamps: [], lastMs: 0 };
+        byUid.set(r.uid, existing);
+      }
+      existing.skus.add(r.productSku);
+      existing.timestamps.push(ms);
+      if (ms > existing.lastMs) {
+        existing.lastMs = ms;
+        existing.partyName = r.partyName;
+        existing.name = r.name;
+        existing.email = r.email;
       }
     });
-    return Array.from(byUid.values())
-      .sort((a, b) => b.views - a.views)
-      .slice(0, 12);
+    return Array.from(byUid.values()).map((l) => ({
+      uid: l.uid,
+      partyName: l.partyName,
+      name: l.name,
+      email: l.email,
+      skusViewed: l.skus.size,
+      timeSpentMs: approximateTimeSpentMs([...l.timestamps].sort((a, b) => a - b)),
+      lastMs: l.lastMs,
+    }));
   }, [rangeRows]);
+
+  const visibleLeads = useMemo(() => {
+    const q = leadSearch.trim().toLowerCase();
+    const withDisplay = hotLeads.map((l) => {
+      const who = customerDisplay(l.partyName, l.name, l.email);
+      const status: 'hot' | 'warm' = now - l.lastMs <= HOT_WITHIN_MS ? 'hot' : 'warm';
+      return { ...l, who, status };
+    });
+    const matched = q
+      ? withDisplay.filter((l) => (l.who + ' ' + (l.email || '')).toLowerCase().includes(q))
+      : withDisplay;
+    const dir = leadSortDir === 'asc' ? 1 : -1;
+    return [...matched].sort((a, b) => {
+      if (leadSortKey === 'party') return a.who.localeCompare(b.who) * dir;
+      if (leadSortKey === 'status') return a.status.localeCompare(b.status) * dir;
+      if (leadSortKey === 'skusViewed') return (a.skusViewed - b.skusViewed) * dir;
+      if (leadSortKey === 'timeSpentMs') return (a.timeSpentMs - b.timeSpentMs) * dir;
+      return (a.lastMs - b.lastMs) * dir;
+    });
+  }, [hotLeads, leadSearch, leadSortKey, leadSortDir, now]);
+
+  function toggleLeadSort(key: LeadSortKey) {
+    if (key === leadSortKey) {
+      setLeadSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
+    } else {
+      setLeadSortKey(key);
+      setLeadSortDir('desc');
+    }
+  }
+
+  function leadSortIndicator(key: LeadSortKey) {
+    if (key !== leadSortKey) return '';
+    return leadSortDir === 'asc' ? ' ▲' : ' ▼';
+  }
 
   const liveNow = useMemo(() => {
     const byUid = new Map<string, { uid: string; partyName?: string; name?: string; email?: string; ms: number }>();
@@ -286,13 +377,20 @@ export default function Analytics() {
   }, [realRows, now]);
 
   const topTwoShare = useMemo(() => {
-    if (!hotLeads.length) return null;
-    const top2 = hotLeads.slice(0, 2).reduce((s, l) => s + l.views, 0);
+    const byUid = new Map<string, { views: number; partyName?: string; name?: string; email?: string }>();
+    rangeRows.forEach((r) => {
+      const existing = byUid.get(r.uid);
+      if (existing) existing.views += 1;
+      else byUid.set(r.uid, { views: 1, partyName: r.partyName, name: r.name, email: r.email });
+    });
+    const sorted = Array.from(byUid.values()).sort((a, b) => b.views - a.views);
+    if (!sorted.length) return null;
+    const top2 = sorted.slice(0, 2).reduce((s, l) => s + l.views, 0);
     const total = rangeRows.length || 1;
     const pct = Math.round((top2 / total) * 100);
     if (pct < 25) return null;
-    return { pct, names: hotLeads.slice(0, 2).map((l) => customerDisplay(l.partyName, l.name, l.email)) };
-  }, [hotLeads, rangeRows]);
+    return { pct, names: sorted.slice(0, 2).map((l) => customerDisplay(l.partyName, l.name, l.email)) };
+  }, [rangeRows]);
 
   const rangeLabel =
     range === '7d'
@@ -428,49 +526,64 @@ export default function Analytics() {
 
       <div className="section card">
         <h2>Hot leads</h2>
-        <p className="hint">
-          Ranked by total views, with how recently each last opened something · shows the account's party name,
-          falling back to contact name, then email
-        </p>
         {topTwoShare && (
           <div className="lead-note">
             <span className="big">{topTwoShare.pct}%</span> of all views come from just 2 accounts —{' '}
             {topTwoShare.names.join(' and ')}.
           </div>
         )}
-        <table className="analytics-table" id="leads-table">
+        <div className="dashboard-toolbar leads-toolbar">
+          <input
+            type="text"
+            placeholder="Search party or email"
+            value={leadSearch}
+            onChange={(e) => setLeadSearch(e.target.value)}
+            className="log-search"
+          />
+        </div>
+        <table className="analytics-table sortable-table" id="leads-table">
           <thead>
             <tr>
-              <th>Customer</th>
-              <th className="num">Views</th>
-              <th>Last viewed</th>
-              <th>Status</th>
+              <th className="sortable" onClick={() => toggleLeadSort('party')}>
+                Party{leadSortIndicator('party')}
+              </th>
+              <th className="num sortable" onClick={() => toggleLeadSort('skusViewed')}>
+                SKUs Viewed{leadSortIndicator('skusViewed')}
+              </th>
+              <th className="num sortable" onClick={() => toggleLeadSort('timeSpentMs')}>
+                Time Spent in App{leadSortIndicator('timeSpentMs')}
+              </th>
+              <th className="sortable" onClick={() => toggleLeadSort('lastMs')}>
+                Last Viewed{leadSortIndicator('lastMs')}
+              </th>
+              <th className="sortable" onClick={() => toggleLeadSort('status')}>
+                Status{leadSortIndicator('status')}
+              </th>
             </tr>
           </thead>
           <tbody>
-            {hotLeads.map((l) => {
-              const who = customerDisplay(l.partyName, l.name, l.email);
+            {visibleLeads.map((l) => {
               const daysAgo = Math.floor((now - l.lastMs) / 86400000);
-              const status = now - l.lastMs <= HOT_WITHIN_MS ? 'hot' : 'warm';
               const lastLabel =
                 daysAgo <= 0 ? 'Today' : daysAgo === 1 ? 'Yesterday' : new Date(l.lastMs).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' });
               return (
                 <tr key={l.uid}>
                   <td>
-                    <span className="lead-name">{who}</span>
-                    {who !== l.email && <span className="lead-email">{l.email}</span>}
+                    <span className="lead-name">{l.who}</span>
+                    {l.who !== l.email && <span className="lead-email">{l.email}</span>}
                   </td>
-                  <td className="num">{fmt(l.views)}</td>
+                  <td className="num col-skus">{fmt(l.skusViewed)}</td>
+                  <td className="num col-time">{fmtTimeSpent(l.timeSpentMs)}</td>
                   <td className="last">{lastLabel}</td>
                   <td className="status-cell">
-                    <span className={'chip chip-' + status}>{status === 'hot' ? 'Hot' : 'Warm'}</span>
+                    <span className={'chip chip-' + l.status}>{l.status === 'hot' ? 'Hot' : 'Warm'}</span>
                   </td>
                 </tr>
               );
             })}
-            {hotLeads.length === 0 && (
+            {visibleLeads.length === 0 && (
               <tr>
-                <td colSpan={4}>No views in this window yet.</td>
+                <td colSpan={5}>No matching leads in this window.</td>
               </tr>
             )}
           </tbody>

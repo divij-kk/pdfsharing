@@ -30,6 +30,29 @@ export interface Product {
   // except this flag being set the first time. See ProductImages.tsx and
   // scripts/migrate-product-images.mjs.
   hasImage?: boolean;
+
+  // ---- Catalog taxonomy (from the real MASTER STOCK sheet; see
+  // scripts/backfill-product-taxonomy.mjs) — backs the customer-facing
+  // "Filter Search" panel on the Catalog page. All optional: most of this
+  // only gets backfilled once that script has been run, and plenty of rows
+  // in the sheet itself leave several of these blank. ----
+  superType?: string; // e.g. STRAIGHT / FOLDING / KIDS / GARDEN
+  opening?: string; // MANUAL / AUTOMATIC
+  size?: string; // REGULAR / JUMBO / GOLF
+  type2?: string; // e.g. 2 FOLD / 3 FOLD / 22 INCH ("Sub-Type" in the UI)
+  pattern?: string; // e.g. BLACK / MONO / PRINTED
+  budget?: boolean; // true if the sheet's BUDGET column was set for this SKU
+  // True if the sheet's RELEVANCE column says "DISCONTINUED" — these never
+  // show up anywhere in the customer catalog, regardless of filters.
+  discontinued?: boolean;
+
+  // Manually curated by staff (see the "Popular" toggle on the Product
+  // Images page) — deliberately NOT computed from view counts or any other
+  // metric, so what customers see under "Popular Items" is always a
+  // deliberate choice. popularOrder controls left-to-right order within the
+  // carousel (lower first); ties/undefined fall back to name order.
+  popular?: boolean;
+  popularOrder?: number;
 }
 
 // One row per PDF opened in the customer catalog — lets staff see who's
@@ -57,7 +80,14 @@ export interface PdfViewLog {
 // single Firestore doc (config/accessControl) so an admin can change it
 // without a code deploy. Facet keys match the routes they gate.
 // ---------------------------------------------------------------------
-export type Facet = 'catalog' | 'users' | 'viewLogs' | 'analytics' | 'accessControl' | 'productImages';
+export type Facet =
+  | 'catalog'
+  | 'users'
+  | 'viewLogs'
+  | 'analytics'
+  | 'accessControl'
+  | 'productImages'
+  | 'starredRegister';
 
 export type AccessMatrix = Record<Facet, Partial<Record<Role, boolean>>>;
 
@@ -78,6 +108,7 @@ export const FACETS: FacetInfo[] = [
   { key: 'analytics', name: 'Analytics', desc: 'Trends, hot items, hot leads' },
   { key: 'accessControl', name: 'Access Control', desc: 'This page', lockedFor: ['superadmin'] },
   { key: 'productImages', name: 'Product Images', desc: 'Upload/replace catalog preview images' },
+  { key: 'starredRegister', name: 'Starred Register', desc: "Who's starred what, across all customers" },
 ];
 
 export const ALL_ROLES: Role[] = ['pending', 'customer', 'sales', 'counter', 'admin', 'superadmin'];
@@ -91,4 +122,5 @@ export const DEFAULT_ACCESS_MATRIX: AccessMatrix = {
   analytics: { pending: false, customer: false, sales: false, counter: false, admin: true, superadmin: true },
   accessControl: { pending: false, customer: false, sales: false, counter: false, admin: true, superadmin: true },
   productImages: { pending: false, customer: false, sales: true, counter: true, admin: true, superadmin: true },
+  starredRegister: { pending: false, customer: false, sales: true, counter: true, admin: true, superadmin: true },
 };

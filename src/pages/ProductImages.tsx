@@ -49,6 +49,15 @@ export default function ProductImages() {
     return [...rows].sort((a, b) => a.name.localeCompare(b.name));
   }, [products, search]);
 
+  async function togglePopular(p: Product) {
+    setError('');
+    try {
+      await updateDoc(doc(db, 'products', p.sku), { popular: !p.popular });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not update that.');
+    }
+  }
+
   async function handleFile(p: Product, file: File) {
     setError('');
     if (file.type !== 'image/png') {
@@ -91,6 +100,7 @@ export default function ProductImages() {
             <col style={{ width: '280px' }} />
             <col style={{ width: '200px' }} />
             <col style={{ width: '220px' }} />
+            <col style={{ width: '90px' }} />
           </colgroup>
           <thead>
             <tr>
@@ -98,6 +108,7 @@ export default function ProductImages() {
               <th>Product</th>
               <th>SKU / Type</th>
               <th>Upload PNG</th>
+              <th>Popular</th>
             </tr>
           </thead>
           <tbody>
@@ -123,11 +134,17 @@ export default function ProductImages() {
                   />
                   {uploadingSku === p.sku && <span className="uploading-label">Uploading…</span>}
                 </td>
+                <td>
+                  <label className="popular-toggle">
+                    <input type="checkbox" checked={!!p.popular} onChange={() => togglePopular(p)} />
+                    <span>{p.popular ? 'Shown' : 'Hidden'}</span>
+                  </label>
+                </td>
               </tr>
             ))}
             {sorted.length === 0 && (
               <tr>
-                <td colSpan={4}>No matching products.</td>
+                <td colSpan={5}>No matching products.</td>
               </tr>
             )}
           </tbody>

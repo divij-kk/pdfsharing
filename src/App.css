@@ -1346,8 +1346,8 @@ table.analytics-table tr:hover td {
 }
 
 /* No horizontal scroll on this table at any width: above 600px it's an
-   ordinary table (four short columns fit any card). Below 600px it
-   restacks into one block per row — name on its own line, the rest as
+   ordinary table (five short columns fit any card). Below 600px it
+   restacks into one block per row — party on its own line, the rest as
    label:value pairs. */
 @media (max-width: 600px) {
   #leads-table thead {
@@ -1385,15 +1385,22 @@ table.analytics-table tr:hover td {
     font-size: 11.5px;
   }
 
-  #leads-table td.num::before {
-    content: 'Views';
+  #leads-table td.num.col-skus::before {
+    content: 'SKUs Viewed';
+    color: var(--kk-muted);
+    font-weight: 700;
+    font-size: 10.5px;
+  }
+
+  #leads-table td.num.col-time::before {
+    content: 'Time Spent in App';
     color: var(--kk-muted);
     font-weight: 700;
     font-size: 10.5px;
   }
 
   #leads-table td.last::before {
-    content: 'Last viewed';
+    content: 'Last Viewed';
     color: var(--kk-muted);
     font-weight: 700;
     font-size: 10.5px;
@@ -1816,4 +1823,228 @@ table.matrix td.toggle-cell {
   .custom-range {
     justify-content: flex-start;
   }
+}
+
+/* ---------- Star button (Catalog, Starred, Starred Register) ---------- */
+
+.product-card-wrap {
+  position: relative;
+}
+
+.product-card-wrap .product-card {
+  width: 100%;
+}
+
+.star-btn {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--kk-card);
+  border: 1px solid var(--kk-border);
+  color: var(--kk-border);
+  cursor: pointer;
+  box-shadow: var(--shadow-sm);
+  padding: 0;
+}
+
+.star-btn:hover {
+  border-color: var(--kk-amber);
+  color: var(--kk-amber);
+}
+
+.star-btn.on {
+  color: var(--kk-amber);
+}
+
+/* ---------- Popular Items carousel ---------- */
+
+.popular-section .carousel {
+  display: flex;
+  gap: 14px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  padding-bottom: 8px;
+  margin-top: 4px;
+}
+
+.carousel-item {
+  scroll-snap-align: start;
+  flex: 0 0 190px;
+}
+
+.carousel-item .product-card {
+  height: 100%;
+}
+
+/* ---------- Filter Search panel (Catalog) ---------- */
+
+.filter-panel {
+  border: 1px solid var(--kk-border);
+  border-radius: 12px;
+  background: var(--kk-bg);
+  padding: 16px 18px;
+  margin: 18px 0 24px;
+}
+
+.filter-panel-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.filter-panel-head h2 {
+  font-size: 14.5px;
+  margin: 0;
+}
+
+.clear-filters {
+  margin-left: auto;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: var(--kk-primary);
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 4px 0;
+}
+
+.clear-filters:hover {
+  color: var(--kk-primary-dark);
+  text-decoration: underline;
+}
+
+.filter-tiers {
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+}
+
+.filter-tier {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.filter-tier .filter-label {
+  flex: 0 0 90px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--kk-muted);
+}
+
+.filter-tier .chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  flex: 1;
+}
+
+.chip {
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--kk-border);
+  background: var(--kk-card);
+  color: var(--kk-muted);
+  cursor: pointer;
+}
+
+.chip.active {
+  background: var(--kk-text);
+  border-color: var(--kk-text);
+  color: #fff;
+}
+
+.chip-disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* ---------- Starred page ---------- */
+
+.starred-page .empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 8px;
+  padding: 70px 20px;
+  color: var(--kk-muted);
+}
+
+.starred-page .empty-state-mark {
+  width: 52px;
+  height: 52px;
+  border-radius: 999px;
+  background: var(--kk-primary-light);
+  color: var(--kk-amber);
+  font-size: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.starred-page .empty-state h3 {
+  font-size: 15px;
+  color: var(--kk-text);
+  margin: 4px 0 0;
+}
+
+.starred-page .empty-state p {
+  font-size: 13px;
+  max-width: 320px;
+  margin: 0;
+}
+
+/* ---------- Starred Register (staff) ---------- */
+
+.register-summary {
+  font-size: 12.5px;
+  color: var(--kk-muted);
+  margin: 10px 0 14px;
+}
+
+/* ---------- Analytics: sortable Hot Leads table + its search box ---------- */
+
+table.analytics-table th.sortable {
+  cursor: pointer;
+  user-select: none;
+}
+
+table.analytics-table th.sortable:hover {
+  color: var(--kk-primary-dark);
+}
+
+.leads-toolbar {
+  margin: 10px 0 14px;
+}
+
+/* ---------- Product Images: Popular toggle ---------- */
+
+.popular-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--kk-muted);
+  cursor: pointer;
+}
+
+.popular-toggle input {
+  cursor: pointer;
 }

@@ -4,11 +4,13 @@ import { AccessControlProvider } from './context/AccessControlContext';
 import ProtectedRoute from './components/ProtectedRoute';
 import Nav from './components/Nav';
 import Catalog from './pages/Catalog';
+import Starred from './pages/Starred';
 import AdminUsers from './pages/AdminUsers';
 import ViewLogs from './pages/ViewLogs';
 import Analytics from './pages/Analytics';
 import AccessControl from './pages/AccessControl';
 import ProductImages from './pages/ProductImages';
+import StarredRegister from './pages/StarredRegister';
 import './App.css';
 
 export default function App() {
@@ -21,6 +23,14 @@ export default function App() {
             {/* Catalog handles its own Google sign-in + profile completion,
                 so it isn't wrapped in ProtectedRoute. */}
             <Route path="/" element={<Catalog />} />
+            <Route
+              path="/starred"
+              element={
+                <ProtectedRoute facet="catalog">
+                  <Starred />
+                </ProtectedRoute>
+              }
+            />
             <Route
               path="/admin/users"
               element={
@@ -58,6 +68,14 @@ export default function App() {
               element={
                 <ProtectedRoute facet="productImages">
                   <ProductImages />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/admin/starred-register"
+              element={
+                <ProtectedRoute facet="starredRegister">
+                  <StarredRegister />
                 </ProtectedRoute>
               }
             />

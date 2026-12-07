@@ -29,6 +29,11 @@ export default function Nav() {
         <NavLink to="/" end className={navLinkClass}>
           Catalog
         </NavLink>
+        {firebaseUser && (
+          <NavLink to="/starred" className={navLinkClass}>
+            ★ Starred
+          </NavLink>
+        )}
         {canAccess('viewLogs', role) && (
           <NavLink to="/view-logs" className={navLinkClass}>
             View Logs
@@ -52,6 +57,11 @@ export default function Nav() {
         {canAccess('productImages', role) && (
           <NavLink to="/admin/product-images" className={navLinkClass}>
             Product Images
+          </NavLink>
+        )}
+        {canAccess('starredRegister', role) && (
+          <NavLink to="/admin/starred-register" className={navLinkClass}>
+            Starred Register
           </NavLink>
         )}
       </nav>
