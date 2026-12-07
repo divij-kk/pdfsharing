@@ -21,8 +21,12 @@ export default function ProductTile({
 }) {
   return (
     <div className="product-card-wrap">
-      <button className={'product-card' + (className ? ' ' + className : '')} onClick={() => onOpen(product)}>
-        {product.name}
+      <button
+        className={'product-card' + (className ? ' ' + className : '')}
+        onClick={() => onOpen(product)}
+        title={product.name}
+      >
+        <span className="product-card-name">{product.name}</span>
       </button>
       <StarButton product={product} starred={starred} onToggle={onToggleStar} />
     </div>
