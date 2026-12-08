@@ -30,6 +30,19 @@ function formatUploadedAt(ts: unknown): string {
   });
 }
 
+// Date-only (no time) — used to bucket the "Date of Image Upload" filter
+// dropdown into a manageable list of distinct days rather than one entry
+// per exact upload timestamp.
+function formatUploadedAtDate(ts: unknown): string {
+  const ms = uploadedAtMillis(ts);
+  if (!ms) return '—';
+  return new Date(ms).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+}
+
+function formatStock(stock: number | undefined): string {
+  return typeof stock === 'number' ? stock.toLocaleString('en-IN') : '—';
+}
+
 // Small thumbnail that resolves its own download URL on mount — only for
 // rows that actually have an image, so a fresh catalog (mostly hasImage:
 // false) doesn't fire a wave of Storage lookups for nothing.
@@ -61,22 +74,36 @@ function Thumb({ sku, hasImage }: { sku: string; hasImage?: boolean }) {
 }
 
 type ImageFilter = 'all' | 'no-image' | 'has-image';
+type StockFilter = 'all' | 'in-stock' | 'out-of-stock';
 type PopularFilter = 'all' | 'shown' | 'hidden';
 
 interface ColFilters {
   preview: ImageFilter;
   product: string;
   type: string;
+  stock: StockFilter;
   uploadedAt: string;
   popular: PopularFilter;
 }
 
-const EMPTY_FILTERS: ColFilters = { preview: 'all', product: '', type: '', uploadedAt: '', popular: 'all' };
+const EMPTY_FILTERS: ColFilters = {
+  preview: 'all',
+  product: '',
+  type: '',
+  stock: 'all',
+  uploadedAt: '',
+  popular: 'all',
+};
+
+type SortKey = 'preview' | 'product' | 'type' | 'stock' | 'uploadedAt' | 'popular';
+type SortDir = 'asc' | 'desc';
 
 export default function ProductImages() {
   const { products, loading } = useProducts();
   const [search, setSearch] = useState('');
   const [filters, setFilters] = useState<ColFilters>(EMPTY_FILTERS);
+  const [sortKey, setSortKey] = useState<SortKey>('product');
+  const [sortDir, setSortDir] = useState<SortDir>('asc');
   const [uploadingSku, setUploadingSku] = useState<string | null>(null);
   const [error, setError] = useState('');
 
@@ -84,24 +111,87 @@ export default function ProductImages() {
     setFilters((f) => ({ ...f, [key]: value }));
   }
 
+  function toggleSort(key: SortKey) {
+    if (key === sortKey) {
+      setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
+    } else {
+      setSortKey(key);
+      setSortDir('asc');
+    }
+  }
+
+  function sortIndicator(key: SortKey) {
+    if (key !== sortKey) return '';
+    return sortDir === 'asc' ? ' ▲' : ' ▼';
+  }
+
+  // Dropdown option lists are built from the full product list, not the
+  // currently-filtered subset, so picking one filter never makes another
+  // filter's own option list shrink out from under it.
+  const productOptions = useMemo(
+    () => Array.from(new Set(products.map((p) => p.name))).sort((a, b) => a.localeCompare(b)),
+    [products]
+  );
+  const typeOptions = useMemo(
+    () =>
+      Array.from(new Set(products.map((p) => p.type).filter(Boolean))).sort((a, b) => a.localeCompare(b)),
+    [products]
+  );
+  const uploadedAtOptions = useMemo(() => {
+    const latestForLabel = new Map<string, number>();
+    let hasNone = false;
+    for (const p of products) {
+      const ms = uploadedAtMillis(p.imageUploadedAt);
+      if (!ms) {
+        hasNone = true;
+        continue;
+      }
+      const label = formatUploadedAtDate(p.imageUploadedAt);
+      const prev = latestForLabel.get(label);
+      if (prev === undefined || ms > prev) latestForLabel.set(label, ms);
+    }
+    const dated = Array.from(latestForLabel.entries())
+      .sort((a, b) => b[1] - a[1])
+      .map(([label]) => label);
+    return hasNone ? [...dated, '—'] : dated;
+  }, [products]);
+
   const sorted = useMemo(() => {
     const q = search.trim().toLowerCase();
     const rows = products.filter((p) => {
       if (q && !([p.sku, p.name, p.type].join(' ').toLowerCase().includes(q))) return false;
       if (filters.preview === 'no-image' && p.hasImage) return false;
       if (filters.preview === 'has-image' && !p.hasImage) return false;
-      const product = filters.product.trim().toLowerCase();
-      if (product && !p.name.toLowerCase().includes(product)) return false;
-      const type = filters.type.trim().toLowerCase();
-      if (type && !(p.type || '').toLowerCase().includes(type)) return false;
-      const uploadedAt = filters.uploadedAt.trim().toLowerCase();
-      if (uploadedAt && !formatUploadedAt(p.imageUploadedAt).toLowerCase().includes(uploadedAt)) return false;
+      if (filters.product && p.name !== filters.product) return false;
+      if (filters.type && (p.type || '') !== filters.type) return false;
+      if (filters.stock === 'in-stock' && !((p.stock ?? 0) > 0)) return false;
+      if (filters.stock === 'out-of-stock' && (p.stock ?? 0) > 0) return false;
+      if (filters.uploadedAt && formatUploadedAtDate(p.imageUploadedAt) !== filters.uploadedAt) return false;
       if (filters.popular === 'shown' && !p.popular) return false;
       if (filters.popular === 'hidden' && p.popular) return false;
       return true;
     });
-    return [...rows].sort((a, b) => a.name.localeCompare(b.name));
-  }, [products, search, filters]);
+
+    const dir = sortDir === 'asc' ? 1 : -1;
+    return [...rows].sort((a, b) => {
+      switch (sortKey) {
+        case 'preview':
+          return ((a.hasImage ? 1 : 0) - (b.hasImage ? 1 : 0)) * dir || a.name.localeCompare(b.name);
+        case 'type':
+          return (a.type || '').localeCompare(b.type || '') * dir || a.name.localeCompare(b.name);
+        case 'stock':
+          return ((a.stock ?? -1) - (b.stock ?? -1)) * dir || a.name.localeCompare(b.name);
+        case 'uploadedAt':
+          return (uploadedAtMillis(a.imageUploadedAt) - uploadedAtMillis(b.imageUploadedAt)) * dir ||
+            a.name.localeCompare(b.name);
+        case 'popular':
+          return ((a.popular ? 1 : 0) - (b.popular ? 1 : 0)) * dir || a.name.localeCompare(b.name);
+        case 'product':
+        default:
+          return a.name.localeCompare(b.name) * dir;
+      }
+    });
+  }, [products, search, filters, sortKey, sortDir]);
 
   async function togglePopular(p: Product) {
     setError('');
@@ -151,19 +241,24 @@ export default function ProductImages() {
         <table className="stock-table">
           <colgroup>
             <col style={{ width: '100px' }} />
-            <col style={{ width: '250px' }} />
-            <col style={{ width: '130px' }} />
+            <col style={{ width: '260px' }} />
+            <col style={{ width: '110px' }} />
+            <col style={{ width: '90px' }} />
             <col style={{ width: '190px' }} />
-            <col style={{ width: '190px' }} />
+            <col style={{ width: '160px' }} />
             <col style={{ width: '90px' }} />
           </colgroup>
           <thead>
             <tr>
-              <th className="col-head-filter">
-                <div className="th-sort-label">Preview</div>
+              <th className="sortable col-head-filter">
+                <div className="th-sort-label" onClick={() => toggleSort('preview')}>
+                  Preview
+                  {sortIndicator('preview')}
+                </div>
                 <select
                   className="col-filter-input"
                   value={filters.preview}
+                  onClick={(e) => e.stopPropagation()}
                   onChange={(e) => setFilter('preview', e.target.value as ImageFilter)}
                 >
                   <option value="all">All</option>
@@ -171,42 +266,89 @@ export default function ProductImages() {
                   <option value="has-image">Has image</option>
                 </select>
               </th>
-              <th className="col-head-filter">
-                <div className="th-sort-label">Product</div>
-                <input
-                  type="text"
+              <th className="sortable col-head-filter">
+                <div className="th-sort-label" onClick={() => toggleSort('product')}>
+                  Product
+                  {sortIndicator('product')}
+                </div>
+                <select
                   className="col-filter-input"
-                  placeholder="Filter"
                   value={filters.product}
+                  onClick={(e) => e.stopPropagation()}
                   onChange={(e) => setFilter('product', e.target.value)}
-                />
+                >
+                  <option value="">All</option>
+                  {productOptions.map((name) => (
+                    <option key={name} value={name}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
               </th>
-              <th className="col-head-filter">
-                <div className="th-sort-label">Type</div>
-                <input
-                  type="text"
+              <th className="sortable col-head-filter">
+                <div className="th-sort-label" onClick={() => toggleSort('type')}>
+                  Type
+                  {sortIndicator('type')}
+                </div>
+                <select
                   className="col-filter-input"
-                  placeholder="Filter"
                   value={filters.type}
+                  onClick={(e) => e.stopPropagation()}
                   onChange={(e) => setFilter('type', e.target.value)}
-                />
+                >
+                  <option value="">All</option>
+                  {typeOptions.map((t) => (
+                    <option key={t} value={t}>
+                      {t}
+                    </option>
+                  ))}
+                </select>
               </th>
-              <th className="col-head-filter">
-                <div className="th-sort-label">Date of Image Upload</div>
-                <input
-                  type="text"
+              <th className="sortable col-head-filter">
+                <div className="th-sort-label" onClick={() => toggleSort('stock')}>
+                  Stock
+                  {sortIndicator('stock')}
+                </div>
+                <select
                   className="col-filter-input"
-                  placeholder="Filter"
+                  value={filters.stock}
+                  onClick={(e) => e.stopPropagation()}
+                  onChange={(e) => setFilter('stock', e.target.value as StockFilter)}
+                >
+                  <option value="all">All</option>
+                  <option value="in-stock">In stock</option>
+                  <option value="out-of-stock">Out of stock</option>
+                </select>
+              </th>
+              <th className="sortable col-head-filter">
+                <div className="th-sort-label" onClick={() => toggleSort('uploadedAt')}>
+                  Date of Image Upload
+                  {sortIndicator('uploadedAt')}
+                </div>
+                <select
+                  className="col-filter-input"
                   value={filters.uploadedAt}
+                  onClick={(e) => e.stopPropagation()}
                   onChange={(e) => setFilter('uploadedAt', e.target.value)}
-                />
+                >
+                  <option value="">All</option>
+                  {uploadedAtOptions.map((d) => (
+                    <option key={d} value={d}>
+                      {d}
+                    </option>
+                  ))}
+                </select>
               </th>
               <th>Upload PNG</th>
-              <th className="col-head-filter">
-                <div className="th-sort-label">Popular</div>
+              <th className="sortable col-head-filter">
+                <div className="th-sort-label" onClick={() => toggleSort('popular')}>
+                  Popular
+                  {sortIndicator('popular')}
+                </div>
                 <select
                   className="col-filter-input"
                   value={filters.popular}
+                  onClick={(e) => e.stopPropagation()}
                   onChange={(e) => setFilter('popular', e.target.value as PopularFilter)}
                 >
                   <option value="all">All</option>
@@ -224,19 +366,23 @@ export default function ProductImages() {
                 </td>
                 <td title={p.sku}>{p.name}</td>
                 <td>{p.type}</td>
+                <td>{formatStock(p.stock)}</td>
                 <td>{formatUploadedAt(p.imageUploadedAt)}</td>
                 <td>
-                  <input
-                    type="file"
-                    accept="image/png"
-                    disabled={uploadingSku === p.sku}
-                    onChange={(e) => {
-                      const file = e.target.files?.[0];
-                      e.target.value = '';
-                      if (file) handleFile(p, file);
-                    }}
-                  />
-                  {uploadingSku === p.sku && <span className="uploading-label">Uploading…</span>}
+                  <label className={'upload-btn' + (uploadingSku === p.sku ? ' disabled' : '')}>
+                    {uploadingSku === p.sku ? 'Uploading…' : 'Choose File'}
+                    <input
+                      type="file"
+                      accept="image/png"
+                      disabled={uploadingSku === p.sku}
+                      className="file-input-hidden"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        e.target.value = '';
+                        if (file) handleFile(p, file);
+                      }}
+                    />
+                  </label>
                 </td>
                 <td>
                   <label className="popular-toggle">
@@ -248,7 +394,7 @@ export default function ProductImages() {
             ))}
             {sorted.length === 0 && (
               <tr>
-                <td colSpan={6}>No matching products.</td>
+                <td colSpan={7}>No matching products.</td>
               </tr>
             )}
           </tbody>

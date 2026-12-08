@@ -34,6 +34,11 @@ export interface Product {
   // set in ProductImages.tsx's handleFile) — undefined for any SKU whose
   // image was uploaded before this field existed, or that never had one.
   imageUploadedAt?: unknown;
+  // Current stock quantity, synced from column D ("STOCK") of the live
+  // "STOCK" tab of the same Google Sheet backfill-product-taxonomy.mjs
+  // reads (a different tab — see scripts/sync-stock.mjs). Undefined until
+  // that script has been run at least once for a given SKU.
+  stock?: number;
 
   // ---- Catalog taxonomy (from the real MASTER STOCK sheet; see
   // scripts/backfill-product-taxonomy.mjs) — backs the customer-facing
