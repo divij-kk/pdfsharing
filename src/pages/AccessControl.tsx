@@ -106,23 +106,6 @@ export default function AccessControl() {
             </tbody>
           </table>
         </div>
-        <div className="matrix-notes">
-          <div className="matrix-note">
-            🔒{' '}
-            <span>
-              <b>Super Admin</b> stays locked on for every facet, Users and Access Control included — the one
-              account that can never be locked out, so there's always a way back in. <b>Admin</b>'s access to those
-              two is adjustable here.
-            </span>
-          </div>
-          <div className="matrix-note">
-            ⓘ{' '}
-            <span>
-              <b>Catalog</b> can't be fully switched off for Customer either — that's the self-serve sign-up flow
-              itself, not a page you navigate to, so it isn't gated by this matrix.
-            </span>
-          </div>
-        </div>
         <div className="save-row">
           <button className="save-btn" onClick={save} disabled={saving}>
             {saving ? 'Saving…' : 'Save changes'}
