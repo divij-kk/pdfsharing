@@ -1,9 +1,34 @@
 import { useEffect, useMemo, useState } from 'react';
-import { doc, updateDoc } from 'firebase/firestore';
+import { doc, serverTimestamp, updateDoc } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { db, storage } from '../firebase';
 import { useProducts } from '../hooks/useProducts';
 import type { Product } from '../types';
+
+// Firestore resolves a serverTimestamp() field to a Timestamp object once
+// read back from a snapshot (toMillis()/toDate()), not a plain number — same
+// pattern as AdminUsers' createdAt / ViewLogs' viewedAt.
+function uploadedAtMillis(ts: unknown): number {
+  if (!ts) return 0;
+  if (typeof ts === 'number') return ts;
+  const obj = ts as { toMillis?: () => number; toDate?: () => Date };
+  if (typeof obj.toMillis === 'function') return obj.toMillis();
+  if (typeof obj.toDate === 'function') return obj.toDate().getTime();
+  return 0;
+}
+
+function formatUploadedAt(ts: unknown): string {
+  const ms = uploadedAtMillis(ts);
+  if (!ms) return '—';
+  return new Date(ms).toLocaleString('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: true,
+  });
+}
 
 // Small thumbnail that resolves its own download URL on mount — only for
 // rows that actually have an image, so a fresh catalog (mostly hasImage:
@@ -41,11 +66,12 @@ type PopularFilter = 'all' | 'shown' | 'hidden';
 interface ColFilters {
   preview: ImageFilter;
   product: string;
-  skuType: string;
+  type: string;
+  uploadedAt: string;
   popular: PopularFilter;
 }
 
-const EMPTY_FILTERS: ColFilters = { preview: 'all', product: '', skuType: '', popular: 'all' };
+const EMPTY_FILTERS: ColFilters = { preview: 'all', product: '', type: '', uploadedAt: '', popular: 'all' };
 
 export default function ProductImages() {
   const { products, loading } = useProducts();
@@ -66,8 +92,10 @@ export default function ProductImages() {
       if (filters.preview === 'has-image' && !p.hasImage) return false;
       const product = filters.product.trim().toLowerCase();
       if (product && !p.name.toLowerCase().includes(product)) return false;
-      const skuType = filters.skuType.trim().toLowerCase();
-      if (skuType && !`${p.sku} (${p.type})`.toLowerCase().includes(skuType)) return false;
+      const type = filters.type.trim().toLowerCase();
+      if (type && !(p.type || '').toLowerCase().includes(type)) return false;
+      const uploadedAt = filters.uploadedAt.trim().toLowerCase();
+      if (uploadedAt && !formatUploadedAt(p.imageUploadedAt).toLowerCase().includes(uploadedAt)) return false;
       if (filters.popular === 'shown' && !p.popular) return false;
       if (filters.popular === 'hidden' && p.popular) return false;
       return true;
@@ -96,7 +124,7 @@ export default function ProductImages() {
       // there before, which is the whole point: no URL to update anywhere,
       // just overwrite the file.
       await uploadBytes(ref(storage, `products/${p.sku}.png`), file, { contentType: 'image/png' });
-      await updateDoc(doc(db, 'products', p.sku), { hasImage: true });
+      await updateDoc(doc(db, 'products', p.sku), { hasImage: true, imageUploadedAt: serverTimestamp() });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Upload failed.');
     } finally {
@@ -122,10 +150,11 @@ export default function ProductImages() {
       <div className="table-scroll">
         <table className="stock-table">
           <colgroup>
-            <col style={{ width: '110px' }} />
-            <col style={{ width: '280px' }} />
-            <col style={{ width: '200px' }} />
-            <col style={{ width: '220px' }} />
+            <col style={{ width: '100px' }} />
+            <col style={{ width: '250px' }} />
+            <col style={{ width: '130px' }} />
+            <col style={{ width: '190px' }} />
+            <col style={{ width: '190px' }} />
             <col style={{ width: '90px' }} />
           </colgroup>
           <thead>
@@ -153,13 +182,23 @@ export default function ProductImages() {
                 />
               </th>
               <th className="col-head-filter">
-                <div className="th-sort-label">SKU / Type</div>
+                <div className="th-sort-label">Type</div>
                 <input
                   type="text"
                   className="col-filter-input"
                   placeholder="Filter"
-                  value={filters.skuType}
-                  onChange={(e) => setFilter('skuType', e.target.value)}
+                  value={filters.type}
+                  onChange={(e) => setFilter('type', e.target.value)}
+                />
+              </th>
+              <th className="col-head-filter">
+                <div className="th-sort-label">Date of Image Upload</div>
+                <input
+                  type="text"
+                  className="col-filter-input"
+                  placeholder="Filter"
+                  value={filters.uploadedAt}
+                  onChange={(e) => setFilter('uploadedAt', e.target.value)}
                 />
               </th>
               <th>Upload PNG</th>
@@ -183,10 +222,9 @@ export default function ProductImages() {
                 <td>
                   <Thumb sku={p.sku} hasImage={p.hasImage} />
                 </td>
-                <td>{p.name}</td>
-                <td>
-                  {p.sku} <span className="muted">({p.type})</span>
-                </td>
+                <td title={p.sku}>{p.name}</td>
+                <td>{p.type}</td>
+                <td>{formatUploadedAt(p.imageUploadedAt)}</td>
                 <td>
                   <input
                     type="file"
@@ -210,7 +248,7 @@ export default function ProductImages() {
             ))}
             {sorted.length === 0 && (
               <tr>
-                <td colSpan={5}>No matching products.</td>
+                <td colSpan={6}>No matching products.</td>
               </tr>
             )}
           </tbody>

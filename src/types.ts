@@ -30,6 +30,10 @@ export interface Product {
   // except this flag being set the first time. See ProductImages.tsx and
   // scripts/migrate-product-images.mjs.
   hasImage?: boolean;
+  // When the current preview image was uploaded (Firestore serverTimestamp,
+  // set in ProductImages.tsx's handleFile) — undefined for any SKU whose
+  // image was uploaded before this field existed, or that never had one.
+  imageUploadedAt?: unknown;
 
   // ---- Catalog taxonomy (from the real MASTER STOCK sheet; see
   // scripts/backfill-product-taxonomy.mjs) — backs the customer-facing
