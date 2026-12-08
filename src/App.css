@@ -691,6 +691,10 @@ h1 {
   max-width: 1500px;
 }
 
+.users-page .table-scroll .stock-table {
+  min-width: 1260px;
+}
+
 /* Wraps a .stock-table that needs a frozen header while scrolling through
    a long list (the Users page). Scrolls both axes itself so its header can
    stay pinned with position: sticky — the table underneath reverts its own
@@ -713,15 +717,17 @@ h1 {
      .table-scroll now owns the rounded-corner clipping instead. */
   overflow: visible;
   /* Fixed layout + explicit <colgroup> px widths (set per table) as the
-     ratio AND the floor: width: 100% lets the table (and each column,
-     proportionally) stretch to fill a roomy container instead of leaving
-     space unused, while min-width — the same number the <colgroup> widths
-     add up to — stops it ever shrinking back below the size each column
-     needs to avoid clipping. Below that width, .table-scroll's own
-     horizontal scroll (it already scrolls both axes) is the fallback. */
+     ratio: width: 100% stretches the table (and each column,
+     proportionally) to fill whatever container it's in instead of leaving
+     space unused — most tables (Product Images, Starred Register) are
+     narrow enough that this alone fits the page with no scrolling. A page
+     whose table genuinely needs more room than that (Users, View Logs)
+     adds its own min-width floor below, the same number its <colgroup>
+     widths add up to, so it never shrinks back below what its columns
+     need — .table-scroll's own horizontal scroll (it already scrolls both
+     axes) is the fallback only for those wider tables. */
   table-layout: fixed;
   width: 100%;
-  min-width: 1260px;
 }
 
 .table-scroll .stock-table th,
@@ -1014,6 +1020,40 @@ h1 {
 }
 
 .range-tabs button.active {
+  background: var(--kk-primary);
+  color: #fff;
+}
+
+/* Sub-tab row for the two pages under the main nav's single "Logs" entry
+   (View Logs / Starred Register) — same pill-tab look as .range-tabs,
+   just built from <a> (NavLink) instead of <button>. */
+.sub-tabs {
+  display: inline-flex;
+  gap: 4px;
+  background: var(--kk-card);
+  border: 1px solid var(--kk-border);
+  border-radius: 9px;
+  padding: 3px;
+  box-shadow: var(--shadow-sm);
+  margin: 4px 0 24px;
+}
+
+.sub-tabs a {
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--kk-muted);
+  padding: 7px 14px;
+  border-radius: 7px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.sub-tabs a:hover {
+  color: var(--kk-primary-dark);
+}
+
+.sub-tabs a.active {
   background: var(--kk-primary);
   color: #fff;
 }
@@ -1936,7 +1976,10 @@ table.matrix td.toggle-cell {
   overflow-x: auto;
   scroll-snap-type: x mandatory;
   padding-bottom: 8px;
-  margin-top: 4px;
+  /* Enough headroom above the row that a card's hover lift (translateY)
+     and shadow don't crowd the "POPULAR ITEMS" heading right above it. */
+  margin-top: 14px;
+  padding-top: 4px;
 }
 
 .carousel-item {
