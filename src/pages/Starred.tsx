@@ -17,8 +17,15 @@ export default function Starred() {
   const logView = useViewLogger();
   const [viewing, setViewing] = useState<Product | null>(null);
 
+  // Grouped by SKU type (the sheet's "TYPE" column, col F of MASTER STOCK)
+  // first, then by name within each type — easier to scan than one long
+  // alphabetical list once a customer has starred umbrellas across several
+  // types.
   const starredProducts = useMemo(
-    () => products.filter((p) => starredSkus.has(p.sku)).sort((a, b) => a.name.localeCompare(b.name)),
+    () =>
+      products
+        .filter((p) => starredSkus.has(p.sku))
+        .sort((a, b) => a.type.localeCompare(b.type) || a.name.localeCompare(b.name)),
     [products, starredSkus]
   );
 

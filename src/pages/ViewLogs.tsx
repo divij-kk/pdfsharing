@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { collection, limit, onSnapshot, orderBy, query } from 'firebase/firestore';
 import { db } from '../firebase';
 import { useUserProfiles } from '../hooks/useUserProfiles';
+import LogsTabs from '../components/LogsTabs';
 import type { PdfViewLog } from '../types';
 
 // Shows the most recent rows rather than the whole (ever-growing) log —
@@ -150,7 +151,8 @@ export default function ViewLogs() {
 
   return (
     <div className="page dashboard-page logs-page">
-      <h1>View Logs</h1>
+      <h1>Logs</h1>
+      <LogsTabs />
       <div className="table-scroll">
         <table className="stock-table">
           <colgroup>

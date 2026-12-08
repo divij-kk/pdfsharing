@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { collectionGroup, onSnapshot } from 'firebase/firestore';
 import { db } from '../firebase';
 import { useUserProfiles } from '../hooks/useUserProfiles';
+import LogsTabs from '../components/LogsTabs';
 
 type ColKey = 'party' | 'product' | 'starredAt';
 type SortDir = 'asc' | 'desc';
@@ -98,7 +99,8 @@ export default function StarredRegister() {
 
   return (
     <div className="page dashboard-page starred-register-page">
-      <h1>Starred Register</h1>
+      <h1>Logs</h1>
+      <LogsTabs />
       <div className="dashboard-toolbar">
         <input
           type="text"

@@ -35,19 +35,45 @@ function Thumb({ sku, hasImage }: { sku: string; hasImage?: boolean }) {
   return <img src={url} alt="" className="img-thumb" />;
 }
 
+type ImageFilter = 'all' | 'no-image' | 'has-image';
+type PopularFilter = 'all' | 'shown' | 'hidden';
+
+interface ColFilters {
+  preview: ImageFilter;
+  product: string;
+  skuType: string;
+  popular: PopularFilter;
+}
+
+const EMPTY_FILTERS: ColFilters = { preview: 'all', product: '', skuType: '', popular: 'all' };
+
 export default function ProductImages() {
   const { products, loading } = useProducts();
   const [search, setSearch] = useState('');
+  const [filters, setFilters] = useState<ColFilters>(EMPTY_FILTERS);
   const [uploadingSku, setUploadingSku] = useState<string | null>(null);
   const [error, setError] = useState('');
 
+  function setFilter<K extends keyof ColFilters>(key: K, value: ColFilters[K]) {
+    setFilters((f) => ({ ...f, [key]: value }));
+  }
+
   const sorted = useMemo(() => {
     const q = search.trim().toLowerCase();
-    const rows = q
-      ? products.filter((p) => [p.sku, p.name, p.type].join(' ').toLowerCase().includes(q))
-      : products;
+    const rows = products.filter((p) => {
+      if (q && !([p.sku, p.name, p.type].join(' ').toLowerCase().includes(q))) return false;
+      if (filters.preview === 'no-image' && p.hasImage) return false;
+      if (filters.preview === 'has-image' && !p.hasImage) return false;
+      const product = filters.product.trim().toLowerCase();
+      if (product && !p.name.toLowerCase().includes(product)) return false;
+      const skuType = filters.skuType.trim().toLowerCase();
+      if (skuType && !`${p.sku} (${p.type})`.toLowerCase().includes(skuType)) return false;
+      if (filters.popular === 'shown' && !p.popular) return false;
+      if (filters.popular === 'hidden' && p.popular) return false;
+      return true;
+    });
     return [...rows].sort((a, b) => a.name.localeCompare(b.name));
-  }, [products, search]);
+  }, [products, search, filters]);
 
   async function togglePopular(p: Product) {
     setError('');
@@ -104,11 +130,51 @@ export default function ProductImages() {
           </colgroup>
           <thead>
             <tr>
-              <th>Preview</th>
-              <th>Product</th>
-              <th>SKU / Type</th>
+              <th className="col-head-filter">
+                <div className="th-sort-label">Preview</div>
+                <select
+                  className="col-filter-input"
+                  value={filters.preview}
+                  onChange={(e) => setFilter('preview', e.target.value as ImageFilter)}
+                >
+                  <option value="all">All</option>
+                  <option value="no-image">No image</option>
+                  <option value="has-image">Has image</option>
+                </select>
+              </th>
+              <th className="col-head-filter">
+                <div className="th-sort-label">Product</div>
+                <input
+                  type="text"
+                  className="col-filter-input"
+                  placeholder="Filter"
+                  value={filters.product}
+                  onChange={(e) => setFilter('product', e.target.value)}
+                />
+              </th>
+              <th className="col-head-filter">
+                <div className="th-sort-label">SKU / Type</div>
+                <input
+                  type="text"
+                  className="col-filter-input"
+                  placeholder="Filter"
+                  value={filters.skuType}
+                  onChange={(e) => setFilter('skuType', e.target.value)}
+                />
+              </th>
               <th>Upload PNG</th>
-              <th>Popular</th>
+              <th className="col-head-filter">
+                <div className="th-sort-label">Popular</div>
+                <select
+                  className="col-filter-input"
+                  value={filters.popular}
+                  onChange={(e) => setFilter('popular', e.target.value as PopularFilter)}
+                >
+                  <option value="all">All</option>
+                  <option value="shown">Shown</option>
+                  <option value="hidden">Hidden</option>
+                </select>
+              </th>
             </tr>
           </thead>
           <tbody>
